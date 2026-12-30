@@ -1,0 +1,64 @@
+# checks the "adjust form" estimate (form.js): no broken numbers over every slider range, limbs stay attached to
+# where the pose wants them, and the direction of change agrees with what studies found.
+# usage: python tools/form_check.py [-v]      (-v also prints the tables, -v pulldown row = only these exercises)
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parent.parent
+# exercise, changed values, muscle, expected direction (+1 more, -1 less, 0 = within 15 %), source
+STUDIES = [
+    ('Incline barbell bench press', {'bench': 0.17}, 'pec', 1, 'flatter: more lower chest (rodriguez-ridao 2020)'),
+    ('Incline barbell bench press', {'bench': 0.17}, 'delt_front', -1, 'flatter: less front delt (rodriguez-ridao 2020)'),
+    ('Incline barbell bench press', {'bench': 1.0}, 'delt_front', 1, 'steeper: more front delt (rodriguez-ridao 2020)'),
+    ('Incline barbell bench press', {'bench': 1.0}, 'pec', -1, 'steeper: less lower chest (rodriguez-ridao 2020)'),
+    ('Incline barbell bench press', {'grip': 1.9}, 'triceps', 1, 'narrow grip: more triceps (cited in pmc5504579)'),
+    ('Incline barbell bench press', {'grip': 3.8}, 'triceps', -1, 'wide grip: less triceps (cited in pmc5504579)'),
+    ('Lat pulldown', {'grip': 4.4}, 'lats', 0, 'grip width barely changes the lats (lusk 2010)'),
+    ('Lat pulldown', {'grip': 2.0}, 'lats', 0, 'grip width barely changes the lats (lusk 2010)'),
+    ('Leg extension', {'lean': 0.7}, 'quads_rf', 1, 'leaning back: more rectus femoris (larsen 2025)'),
+    ('Leg extension', {'lean': 0.7}, 'quads_vl', 0, 'leaning back: outer quad about the same (larsen 2025)'),
+    ('Glute bridge', {'feet': 4.0}, 'hamstrings', -1, 'feet closer: less hamstrings (lehecka 2017)'),
+    ('Glute bridge', {'feet': 6.6}, 'hamstrings', 1, 'feet further: more hamstrings (lehecka 2017)'),
+    ('Glute bridge', {'feet': 4.0}, 'glute_max', 1, 'feet closer: more glutes (simulation study; about the same in emg, lehecka 2017)'),
+]
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel='chrome', args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'])
+    page = browser.new_page(viewport={'width': 1300, 'height': 820})
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto((root / 'index.html').as_uri(), wait_until='domcontentloaded', timeout=60000)
+    page.wait_for_function('window.mmTest && !document.getElementById("loading")', timeout=60000)
+    bad = 0
+    for spec in page.evaluate('mmTest.formSpecs()'):
+        name = spec['name']
+        # every value at both ends, alone and all together
+        tries = [{}] + [{q['k']: q[e]} for q in spec['params'] for e in ('min', 'max')]
+        tries += [{q['k']: q[e] for q in spec['params']} for e in ('min', 'max')]
+        for v in tries:
+            r = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, v])['res']
+            vals = [*r['load'].values(), *r['long'].values(), *r['joints'].values()]
+            if any(x is None or x != x or x < 0 or x > 500 for x in vals) or any(x > 1.5 for x in r['load'].values()):
+                bad += 1; print('BAD numbers', name, v, {k: x for k, x in r['load'].items() if x is None or x > 1.5})
+        if '-v' in sys.argv and (len(sys.argv) < 3 or any(a.lower() in name.lower() for a in sys.argv[2:])):
+            r = page.evaluate('n => mmTest.form(n, {})', name)['std']
+            top = sorted(((x, k) for k, x in r['load'].items() if x), reverse=True)[:9]
+            print(f'{name}: ' + ', '.join(f'{k} {x * 100:.0f}' for x, k in top), '| joints', {k: round(x) for k, x in r['joints'].items()})
+            for q in spec['params']:
+                for e in ('min', 'max'):
+                    x = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, {q['k']: q[e]}])
+                    d = {k: round((x['res']['load'][k] / max(a, 1e-4) - 1) * 100) for k, a in x['std']['load'].items() if a > 0.02}
+                    l = {k: round((x['res']['long'][k] / a - 1) * 100) for k, a in x['std']['long'].items()}
+                    print(f"   {q['k']} {e}: ", {k: a for k, a in d.items() if abs(a) > 4}, 'length', {k: a for k, a in l.items() if abs(a) > 5},
+                          'joints', {k: round((x['res']['joints'][k] / max(a, 1) - 1) * 100) for k, a in x['std']['joints'].items()})
+    for name, v, m, want, why in STUDIES:
+        x = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, v])
+        a, b = x['std']['load'].get(m, 0), x['res']['load'].get(m, 0)
+        d = b / max(a, 1e-4) - 1
+        ok = abs(d) <= 0.15 if want == 0 else d * want > 0.03
+        bad += not ok
+        print('ok  ' if ok else 'FAIL', f'{name} {v} {m}: {a * 100:.1f} -> {b * 100:.1f} ({d * 100:+.0f}%)  {why}')
+    print('page errors:', errors, '| problems:', bad + len(errors))
+    browser.close()
+    sys.exit(1 if bad or errors else 0)

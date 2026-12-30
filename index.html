@@ -251,13 +251,66 @@
   #list::-webkit-scrollbar { width: 8px; }
   #list::-webkit-scrollbar-thumb { background: #2f353c; border-radius: 4px; }
 
+  /* ---------- adjust form: card over the model + drag dots ---------- */
+  #schedule { grid-column: 1; grid-row: 1; }
+  #viewer, #form { grid-column: 2; grid-row: 1; }
+  #panel { grid-column: 3; grid-row: 1; }
+  body.sched-closed #viewer, body.sched-closed #form { grid-column: 1; }
+  body.sched-closed #panel { grid-column: 2; }
+  #form {
+    align-self: start; justify-self: start; z-index: 4; width: 300px; max-height: calc(100vh - 130px); overflow-y: auto;
+    margin: 14px; padding: 12px 14px; background: rgba(24, 27, 31, 0.95); border: 1px solid var(--line); border-radius: 10px; font-size: 13px;
+  }
+  #form[hidden] { display: none; }
+  body.sched-closed #form { margin-top: 56px; max-height: calc(100vh - 172px); }
+  #form h3 { margin: 0; font-size: 15px; }
+  #form h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  #form .head { display: flex; justify-content: space-between; align-items: start; }
+  #form .note { color: var(--muted); font-size: 11px; margin: 2px 0 8px; }
+  .fp-row { margin: 9px 0; }
+  .fp-row .top { display: flex; justify-content: space-between; gap: 8px; }
+  .fp-row .val { color: var(--secondary); font-variant-numeric: tabular-nums; text-align: right; }
+  .fp-row input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+  .fp-row .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 7px; padding: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 5px; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  #form .actions { margin: 10px 0 0; }
+  .fr-row { display: grid; grid-template-columns: 1fr 78px 46px; gap: 8px; align-items: center; padding: 2px 0; font-size: 12px; }
+  .fr-row .bar { overflow: visible; }
+  .fr-row .bar b { top: -2px; bottom: -2px; width: 2px; background: #fff; }
+  .fr-row .chg { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .fr-row .chg.up { color: #ff7a66; } .fr-row .chg.down { color: #6fb1ff; }
+  #form .sum { margin: 10px 0 0; padding: 7px 9px; border-radius: 6px; background: var(--chip); font-size: 12px; }
+  #form .sum.warn-back { background: rgba(255, 179, 71, 0.14); color: #ffd39a; }
+  #dots { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .fdot {
+    position: absolute; left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
+    background: #ffd166; border: 3px solid #111316; box-shadow: 0 0 0 2px #ffd166; pointer-events: auto; cursor: grab; touch-action: none;
+  }
+  .fdot::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; }   /* easier to grab with a finger */
+  .fdot.drag { cursor: grabbing; background: #fff; }
+  .fdot span {
+    position: absolute; left: 22px; top: -5px; padding: 2px 7px; border-radius: 5px; background: rgba(10, 11, 13, 0.85); color: var(--ink);
+    font-size: 11px; white-space: nowrap; pointer-events: none;
+  }
+
+  .fdot.left span { left: auto; right: 22px; }
+  #form, #dots, .toolbar, .legend { user-select: none; -webkit-user-select: none; }
+
   /* ---------- phone layout: model on top, panel below ---------- */
   @media (max-width: 820px) {
     /* stacked page: model, then schedule, then exercises */
-    body, body.sched-closed { grid-template-columns: 1fr; grid-template-rows: 60vh auto auto; height: auto; overflow: auto; }
+    body, body.sched-closed { grid-template-columns: 1fr; grid-template-rows: 60vh auto auto auto; height: auto; overflow: auto; }
+    #viewer, #form, #schedule, #panel, body.sched-closed #viewer, body.sched-closed #form, body.sched-closed #panel { grid-column: 1; }
     #viewer { grid-row: 1; }
-    #schedule { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
-    #panel { grid-row: 3; height: 90vh; }
+    /* adjust form: model stays in sight at the top while the sliders scroll under it */
+    body.form-open #viewer { position: sticky; top: 0; z-index: 3; }
+    body.form-open #schedule, body.form-open #panel, body.form-open .toolbar { display: none; }
+    body.form-open, body.form-open.sched-closed { grid-template-rows: 52vh auto; }
+    #form, body.sched-closed #form { grid-row: 2; z-index: 1; width: auto; max-height: none; margin: 0; border: 0; border-radius: 0; justify-self: stretch; }
+    #schedule { grid-row: 3; border-right: 0; border-top: 1px solid var(--line); }
+    #panel { grid-row: 4; height: 90vh; }
     #workouts, #balance { flex: none; max-height: none; }
     #panel { border-left: 0; border-top: 1px solid var(--line); }
     #panel header { padding: 12px 16px 6px; }
@@ -296,6 +349,7 @@
   <main id="viewer">
     <div id="loading">Loading 3D model…</div>
     <div id="tooltip"></div>
+    <div id="dots"></div>
     <button class="btn" id="sched-open">☰ Schedule</button>
     <div class="legend" id="legend">
       <div><span style="background:#ff3b2b"></span>Primary</div>
@@ -322,6 +376,8 @@
     </div>
   </main>
 
+  <section id="form" hidden></section>
+
   <aside id="panel">
     <header>
       <h1>Muscle Map</h1>
@@ -341,6 +397,7 @@
   </aside>
 
 <script src="data.js"></script>
+<script src="form.js"></script>
 <script src="model.js"></script>
 <script type="importmap">
 { "imports": {
@@ -748,13 +805,14 @@ function renderMotionThumb(ex, u) {
   };
   // remember what is on screen: shown pose, target pose, equipment and floor
   const keep = snapshot(), keepR = rig.R.map(q => q.clone()), keepRoot = { q: rig.root.q.clone(), p: rig.root.p.clone() };
+  form.suspend = true;   // thumbnails always show the standard form
   const keepGear = gear.visible, keepVis = [...GEARS.values()].map(g => g.group.visible), keepFloor = floor.scale.x;
   // pose the body (ph: alternating exercises show their first side) and the equipment
   solvePose(motionPose(def, u, u * 0.5));
   blendShown(keep, 1, false);
   const hands = applyShown(), g = gearOf(def);
   if (g.update) g.update(hands);
-  for (const [name, x] of GEARS) x.group.visible = name === def.name;
+  for (const [name, x] of GEARS) x.group.visible = name === gearKey(def);
   gear.visible = true; floor.scale.setScalar(2.6);
   // camera: the exercise's own view angle and distance
   const v = def.view;
@@ -770,6 +828,7 @@ function renderMotionThumb(ex, u) {
       renderer.readRenderTargetPixels(thumbTarget, 0, 0, w, h, thumbPixels);
     });
   } finally {
+    form.suspend = false;
     rig.R.forEach((q, i) => q.copy(keepR[i])); rig.root.q.copy(keepRoot.q); rig.root.p.copy(keepRoot.p);
     const sh = rig.shown;
     sh.R.forEach((q, i) => q.copy(keep.R[i])); sh.q.copy(keep.q); sh.p.copy(keep.p);
@@ -942,8 +1001,15 @@ const MOTIONS = {
   'Couch stretch': { pose: couchPose, gear: couchGear, period: 6, side: 1, /* right (rear) leg stretched */ view: { theta: 1.25, phi: 1.3, dist: 30, target: V3(0, 6, 0.5) } },
 };
 for (const [name, def] of Object.entries(MOTIONS)) def.name = name;
+// adjusted form ("Adjust form" panel, see form.js): the pose and equipment functions read fp(key, standard value).
+// fv = the values of the exercise being posed right now, null = standard form
+const form = { on: false, vals: {}, suspend: false, compare: false, hold: null, paused: false, mode: 'load', res: null, std: null };
+let fv = null;
+const fp = (k, d) => (fv && k in fv ? fv[k] : d);
+const formFor = def => (form.on && !form.suspend && !form.compare && state.exercise && state.exercise.name === def.name && form.vals[def.name]) || null;
 // a motion's pose plus its adj(u, ph): extra shoulder girdle / spine / head movement on top of the pose
 function motionPose(def, u, ph) {
+  fv = formFor(def);
   const P = def.pose(u, ph);
   if (def.adj) Object.assign(P, def.adj(u, ph));
   return P;
@@ -985,7 +1051,9 @@ let camPhi = LEVEL_PHI;   // camera height (polar angle) the camera eases to, se
 let camDist = null;       // camera distance it eases to (null = keep the user's zoom)
 const REST_DIST = 36;
 // exercise view distance: the view's own distance, or further back when the viewer is narrow (about 18 units must fit across)
-const viewDist = view => Math.max(view.dist, 9 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+// (cardWidth: the part of the viewer covered by the form card)
+const viewDist = view => Math.max(view.dist, (cardWidth() ? 11 : 9) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * (1 - cardWidth() / viewer.clientWidth)));
+const cardWidth = () => (document.body.classList.contains('form-open') && !matchMedia('(max-width: 820px)').matches ? Math.min(314, viewer.clientWidth * 0.5) : 0);
 let bodyModel = null, headMesh = null;
 let rig = null;      // skeleton + joint data, built on first use
 // while an exercise is acted out: { def (null = standing up again), t, blend 0..1 from `from` to the target pose }
@@ -1409,19 +1477,42 @@ function benchPose(u, ph, gripX = 2.75) {
 }
 
 // incline bench press: back on a 35° bench, bar from over the shoulders down to the upper chest
+// arm holding a load with a straight wrist (the hand points along `fingers`, in line with the pull) and the elbow in
+// line with the load, as lifters do: of all elbow positions the arm allows, the one whose x / y / z (axis) is closest to
+// the hand's (+ off), while staying near the direction `side`
+function armInLine(root, s, hand, palm, fingers, side, axis, off = 0) {
+  const g = s.G0.clone().sub(s.W), S = toW(root, s.S), f = perpTo(fingers, palm);
+  const W = hand.clone().addScaledVector(f, -g.dot(s.h0)).addScaledVector(palm, -g.dot(s.palmH));
+  const ax = W.clone().sub(S).normalize(), p0 = perpTo(side, ax), p1 = ax.clone().cross(p0);
+  const pole = a => p0.clone().multiplyScalar(Math.cos(a)).addScaledVector(p1, Math.sin(a));
+  const near = ik2(S, W, s.L1, s.L2, p0).mid;
+  const cost = a => { const E = ik2(S, W, s.L1, s.L2, pole(a)).mid; return (E[axis] - hand[axis] - off) ** 2 + 0.15 * E.distanceToSquared(near); };
+  let best = 0, d = 0.2;
+  for (let a = -1.6; a <= 1.6; a += d) if (cost(a) < cost(best)) best = a;
+  for (let it = 0; it < 12; it++) { d /= 2; for (const a of [best - d, best + d]) if (cost(a) < cost(best)) best = a; }
+  return armTo(hand, pole(best), palm, { fingers: f });
+}
+
+const FLARE = Math.atan2(0.8, 0.3);   // elbow direction: 0 = along the body, pi / 2 = straight out
 const INCLINE = 0.6, SEAT = V3(2.5, 4.6, 0);   // incline angle; where seat and back pad meet
 // gx0 / gx1: hand distance from the middle at the bottom / top (dumbbells come together at the top)
 function inclinePose(u, ph, gx0 = 2.75, gx1 = gx0) {
-  const q = headUp(ON_BACK, INCLINE), root = rootAt(q, V3(0, 8.6, rig.zBack), SEAT.clone().add(V3(0, 0.45, 0)));
-  const L = rig.sides[0], gripX = lerp(gx0, gx1, u);
+  const q = headUp(ON_BACK, fp('bench', INCLINE)), root = rootAt(q, V3(0, 8.6, rig.zBack), SEAT.clone().add(V3(0, 0.45, 0)));
+  const L = rig.sides[0], gripX = fp('grip', lerp(gx0, gx1, u)), flare = fp('flare', FLARE);
   // weights move with gravity: the bar goes straight up from the upper chest, not along the slope of the bench
-  const yBot = L.S.y - 0.55, bot = toW(root, V3(0, yBot, rig.chestZAt(yBot) + 0.16));
+  // tucked elbows bring the bar down lower on the chest, flared ones higher, so the elbows stay under the bar
+  const yBot = L.S.y - 0.55 - 2.4 * (FLARE - flare), bot = toW(root, V3(0, yBot, rig.chestZAt(Math.max(13, yBot)) + 0.16));
   const Sw = toW(root, V3(0, L.S.y, L.S.z)), R = 0.97 * rig.reach + 0.9 * L.G0.distanceTo(L.W);
-  const dx = bot.x - Sw.x, dz = gripX - L.S.x;
+  // a bar that touches lower drifts back over the shoulders on the way up
+  const topX = toW(root, V3(0, L.S.y - 0.55, rig.chestZAt(L.S.y - 0.55) + 0.16)).x, x = lerp(topX, bot.x, u * u);
+  const dx = topX - Sw.x, dz = gripX - L.S.x;
   const yTop = Sw.y + Math.sqrt(Math.max(1, R * R - dx * dx - dz * dz)), y = lerp(yTop, bot.y, u);
   return {
     root,
-    arms: rig.sides.map(s => armTo(V3(bot.x, y, -s.sg * gripX), dirW(root, V3(s.sg * 0.8, -0.3, -0.6)), dirW(root, V3(0, -1, 0)))),
+    arms: rig.sides.map(s => {
+      const hand = V3(x, y, -s.sg * gripX);
+      return armInLine(root, s, hand, V3(1, 0, 0), V3(0, 1, 0), V3(0, -0.6, -s.sg), 'x');
+    }),
     legs: rig.sides.map(s => { const h = toW(root, s.H); return footFlat(V3(h.x + 4.4, s.A.y, h.z * 1.9), V3(0.3, 1, 0), V3(1, 0, 0)); }),
   };
 }
@@ -1462,27 +1553,35 @@ function splitSquatPose(u) {
 
 // lat pulldown: seated, thighs under the pad, wide bar from overhead down to the upper chest
 function pulldownPose(u) {
-  const q = qAxis(AXIS_X, -lerp(0.12, 0.24, u));
+  const q = qAxis(AXIS_X, -(lerp(0, 0.12, u) + fp('lean', 0.12)));
   const hips = rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5);
   const root = rootAt(q, hips, V3(0, 5.6, 0)), L = rig.sides[0];
   const bot = toW(root, V3(0, L.S.y - 0.2, rig.chestZAt(L.S.y - 0.4) + 0.6));
-  const bar = V3(0, lerp(17.2, bot.y, u), bot.z);   // the cable pulls straight down
+  const bar = V3(0, lerp(17.2, bot.y + fp('depth', 0), u), bot.z);   // the cable pulls straight down
   return {
     root,
     // elbows drive down under the hands, so the forearms point up at the bar at the bottom
-    arms: rig.sides.map(s => armTo(V3(s.sg * 3.2, bar.y, bar.z), V3(s.sg * 0.7, -1, 0.1), V3(0, 0, 1))),
+    arms: rig.sides.map(s => {
+      const hand = V3(s.sg * fp('grip', 3.2), bar.y, bar.z), under = fp('palm', 0);
+      return armInLine(root, s, hand, V3(0, 0, under ? -1 : 1), V3(0, 1, 0), V3(s.sg * (under ? 0.4 : 0.8), -0.8, 0), 'z', -0.5);
+    }),
     legs: rig.sides.map(s => footFlat(V3(s.sg * 1.1, s.A.y, 4.6), V3(0, 1, 0.3))),
   };
 }
 
 // seated cable row: low seat, feet on the plate, v-handle from arms' length to the belly
 // seated row: the body leans forwards at the start and sits up at the end; the handle moves level at belly height
-const rowRoot = u => rootAt(qAxis(AXIS_X, lerp(0.25, -0.08, u)), rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5), V3(0, 3.05, 0));   // sitting bones on the seat top (2.4)
+const rowRoot = u => rootAt(qAxis(AXIS_X, lerp(fp('sway', 0.25), -0.08 - 0.6 * Math.max(0, fp('sway', 0.25) - 0.25), u)), rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5), V3(0, 3.05, 0));   // sitting bones on the seat top (2.4)
 function rowPose(u) {
-  const root = rowRoot(u), near = toW(rowRoot(1), V3(0, 11, 1.9)), h = V3(0, near.y, lerp(7.0, near.z, u));
+  const root = rowRoot(u), near = toW(rowRoot(1), V3(0, 11 + fp('pull', 0), 1.9)), h = V3(0, near.y, lerp(7.0, near.z, u));
+  const grip = fp('grip', 0.3), out = lerp(0.35, 1.3, sstep(0, 2.4, fp('pull', 0))), over = sstep(0.8, 1.6, grip);   // wide bar: palms down
   return {
     root,
-    arms: rig.sides.map(s => armTo(V3(s.sg * 0.3, h.y, h.z), V3(s.sg * 0.4, -1, -0.5), V3(-s.sg, 0, 0))),
+    arms: rig.sides.map(s => {
+      // the forearm follows the cable: elbow at hand height (a little higher at the belly, the upper arm is not longer)
+      const hand = V3(s.sg * grip, h.y, h.z);
+      return armInLine(root, s, hand, V3(-s.sg * (1 - over), -over, 0).normalize(), V3(0, 0, 1), V3(s.sg * out, -0.4, -0.6), 'y');
+    }),
     legs: rig.sides.map(s => ({ to: V3(s.sg * 0.9, 2.3, 7.5), pole: V3(0, 1, 0), toe: V3(0, 1, 0.15), down: V3(0, 0, 1) })),
   };
 }
@@ -1495,10 +1594,10 @@ function facePullPose(u) {
     root,
     arms: rig.sides.map(s => {
       const S = toW(root, s.S);
-      // start: arms reaching forwards and slightly up to the rope; end: hands just in front of the shoulders
-      const from = S.clone().add(V3(-s.sg * 0.9, 0.6, rig.gripReach * 0.9));
-      const to = S.clone().add(V3(-s.sg * 0.15, 0.15, 1.7));
-      return armTo(vlerp(from, to, u), V3(s.sg, -0.2, -0.35).normalize(), V3(-s.sg, 0, 0));
+      // start: arms reaching forwards and slightly up to the rope; end: hands beside the face, rope pulled apart
+      const from = S.clone().add(V3(-s.sg * 0.9, 0.6 + 0.45 * (fp('pulley', 16.3) - 16.3), rig.gripReach * 0.9));
+      const to = S.clone().add(V3(s.sg * (fp('apart', 2.1) - s.sg * s.S.x), fp('end', 1.2), 1.3));
+      return armTo(vlerp(from, to, u), V3(s.sg, fp('elbow', -0.2), -0.35).normalize(), V3(-s.sg, 0, 0));
     }),
     legs: [STAND, STAND],
   };
@@ -1534,13 +1633,16 @@ function deadBugPose(u, ph) {
   return {
     root,
     arms: rig.sides.map((s, j) => {
-      const e = j === 0 ? a : b, ang = e * 1.35;   // from pointing at the ceiling to overhead
+      const e = j === 0 ? a : b, ang = e * fp('arm', 1.35);   // from pointing at the ceiling to overhead
       return armTo(toW(root, s.S).addScaledVector(V3(-Math.sin(ang), Math.cos(ang), 0), 0.97 * rig.reach), V3(0.3, -0.3, -s.sg),
         V3(0, 0, s.sg), { point: 'wrist', curl: RELAX });
     }),
     legs: rig.sides.map((s, j) => {
       const e = j === 1 ? a : b;
-      return { fk: { flex: lerp(1.57, 0.25, e), abd: 0.05, knee: lerp(1.57, 0.1, e), ankle: 0.2 } };
+      // a bent knee cannot go as low: the thigh stops where the foot is just above the floor
+      const k1 = fp('knee', 0.1), y0 = toW(root, s.H).y - 0.6;
+      const low = solve1(t => y0 + s.lt * Math.sin(t) - s.ls * Math.sin(k1 - t), 0.15, -0.5, 1.5);
+      return { fk: { flex: lerp(1.57, Math.max(low, fp('leg', 0.25)), e), abd: 0.05, knee: lerp(1.57, fp('knee', 0.1), e), ankle: 0.2 } };
     }),
   };
 }
@@ -1555,13 +1657,13 @@ function birdDogPose(u, ph) {
     root,
     arms: rig.sides.map((s, j) => {
       const e = j === 0 ? a : b, S = toW(root, s.S);
-      const down = V3(S.x, 0.1, S.z + s.sg * 0.15), out = S.clone().add(V3(-0.97 * rig.reach - 0.5, 0.15, 0));
+      const down = V3(S.x, 0.1, S.z + s.sg * 0.15), out = S.clone().add(V3(-0.97 * rig.reach - 0.5, fp('arm', 0.15), 0));
       return armTo(vlerp(down, out, e).add(V3(0, Math.sin(Math.PI * e) * 1.2, 0)), vlerp(V3(1, 0, 0), V3(0, -1, 0), e).normalize(),
         vlerp(V3(0, -1, 0), V3(0, 0, -s.sg), e).normalize(), { point: 'palm', fingers: V3(-1, 0, 0), curl: e > 0.5 ? RELAX : FLAT });
     }),
     legs: rig.sides.map((s, j) => {
       const e = j === 1 ? a : b, H = toW(root, s.H);
-      const kneel = V3(H.x + s.ls * 0.98, 0.45, H.z), out = H.clone().add(V3(0.97 * (s.lt + s.ls), 0.1, 0));
+      const kneel = V3(H.x + s.ls * 0.98, 0.45, H.z), out = H.clone().add(V3(0.97 * (s.lt + s.ls) * fp('reach', 1), fp('leg', 0.1), 0));
       return { to: vlerp(kneel, out, e).add(V3(0, Math.sin(Math.PI * e) * 1.5, 0)), pole: V3(0, -1, 0),
         toe: vlerp(V3(1, 0, 0), V3(0, -1, 0), e).normalize(), down: vlerp(V3(0, 1, 0), V3(1, 0, 0), e).normalize() };
     }),
@@ -1572,7 +1674,8 @@ function birdDogPose(u, ph) {
 function sidePlankPose(u) {
   const [l, r] = rig.sides, pivot = V3(0, 0.4, -0.2);
   const rootFor = t => rootAt(headUp(ON_SIDE, t), pivot, V3(7.5, 0.45, 0));
-  const t0 = solve1(t => toW(rootFor(t), r.S).y, r.L1 * 0.98 + 0.4, 0, 0.8);
+  const out = fp('elbow', 0);   // elbow further out than the shoulder: a longer lever, the shoulder sits lower
+  const t0 = solve1(t => toW(rootFor(t), r.S).y, Math.sqrt((r.L1 * 0.98) ** 2 - out * out) + 0.4, 0, 0.8);
   const hold = rootFor(t0), root = rootFor(t0 - 0.05 * u);   // a held position: slow hip dip and lift
   const Sr = toW(hold, r.S);
   return {
@@ -1580,9 +1683,9 @@ function sidePlankPose(u) {
     arms: [
       armTo(toW(root, V3(1.7, 9.6, 0.4)), dirW(root, V3(0, 0, -1)), dirW(root, V3(-1, 0, 0)),
         { point: 'palm', fingers: dirW(root, V3(0, -1, 0.3)), curl: FLAT }),   // top hand rests on the hip
-      armTo(V3(Sr.x, 0.4, Sr.z + r.L2 * 0.98), V3(0, -1, 0), V3(0, -1, 0), { point: 'wrist', fingers: V3(0, 0, 1), curl: RELAX }),
+      armTo(V3(Sr.x - out, 0.4, Sr.z + r.L2 * 0.98), V3(-out * 0.5, -1, 0).normalize(), V3(0, -1, 0), { point: 'wrist', fingers: V3(0, 0, 1), curl: RELAX }),
     ],
-    legs: rig.sides.map(() => ({ fk: { abd: -0.09 } })),   // legs together, feet stacked
+    legs: [{ fk: { abd: fp('lift', -0.09) } }, { fk: { abd: -0.09 } }],   // legs together, feet stacked
   };
 }
 
@@ -1590,10 +1693,10 @@ function sidePlankPose(u) {
 function doorwayPose(u) {
   const q = qAxis(AXIS_X, lerp(0.05, 0.22, u));
   const hips = rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5);
-  const root = rootAt(q, hips, V3(0, lerp(8.85, 8.6, u), lerp(-0.6, 0.8, u)));
+  const root = rootAt(q, hips, V3(0, lerp(8.85, 8.6, u), lerp(-0.6, fp('step', 0.8), u)));
   return {
     root,
-    arms: rig.sides.map(s => armTo(V3(s.sg * 4.75, 17.3, -0.3), V3(s.sg, -0.5, 0), V3(0, 0, 1),
+    arms: rig.sides.map(s => armTo(V3(s.sg * 4.75, fp('arm', 17.3), -0.3), V3(s.sg, -0.5, 0), V3(0, 0, 1),
       { point: 'palm', fingers: V3(0, 1, 0), curl: FLAT })),
     legs: [footFlat(V3(0.9, rig.sides[0].A.y, 1.4)), footFlat(V3(-0.9, rig.sides[1].A.y, -1.6))],
   };
@@ -1601,9 +1704,9 @@ function doorwayPose(u) {
 
 // couch stretch: right knee down against the couch with the shin up its front, left foot forward, hips pushed forwards
 function couchPose(u) {
-  const q = qAxis(AXIS_X, lerp(0, -0.1, u));
+  const q = qAxis(AXIS_X, lerp(0, fp('torso', -0.1), u));
   const hips = rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5);
-  const root = rootAt(q, hips, V3(0, lerp(4.9, 5.0, u), lerp(0, 0.55, u)));
+  const root = rootAt(q, hips, V3(0, lerp(4.9, 5.0, u), lerp(0, fp('hip', 0.55), u)));
   return {
     root,
     arms: rig.sides.map(s => armTo(toW(root, V3(s.sg * 1.7, 9.8, 0.5)), dirW(root, V3(s.sg * 0.6, 0, -1)), dirW(root, V3(-s.sg, 0, 0)),
@@ -1708,14 +1811,14 @@ function backSquatPose(u) {
 function gluteBridgePose(u) {
   const L = rig.sides[0], pivot = V3(0, L.S.y - 1.2, rig.zBack);
   const rootFor = a => rootAt(headUp(ON_BACK, -a), pivot, V3(0, 0.2, 0));
-  const rest = rootFor(0), root = rootFor(lerp(0, 0.42, u));
+  const rest = rootFor(0), root = rootFor(lerp(0, fp('top', 0.42), u));
   return {
     root,
     arms: rig.sides.map(s => {
       const S = toW(rest, s.S);
       return armTo(V3(S.x + 0.95 * rig.reach, 0.35, S.z * 1.25), V3(0, 1, 0), V3(0, -1, 0), { point: 'wrist', curl: RELAX });
     }),
-    legs: rig.sides.map(s => { const H = toW(rest, s.H); return footFlat(V3(H.x + 5.2, s.A.y, H.z * 1.2), V3(0, 1, 0), V3(1, 0, 0)); }),
+    legs: rig.sides.map(s => { const H = toW(rest, s.H); return footFlat(V3(H.x + fp('feet', 5.2), s.A.y, H.z * 1.2), V3(0, 1, 0), V3(1, 0, 0)); }),
   };
 }
 
@@ -1910,9 +2013,11 @@ function shinPad(root, f, k, side) {
 }
 // leg extension: knees straighten from 90° against a pad on the front of the ankles
 function legExtensionPose(u) {
-  const root = seatedRoot(), k = lerp(1.55, 0.08, u), f = 1.45;
+  // leaning back turns the trunk about the hips; the thighs stay on the seat
+  const lean = fp('lean', 0), k = lerp(fp('start', 1.55), fp('end', 0.08), u), f = 1.45;
+  const root = rootAt(qAxis(AXIS_X, -lean), midHips(), V3(0, PRESS_SEAT_Y, 0));
   gearPts.shinPad = shinPad(root, f, k, 1);   // front of the shins
-  return { root, arms: seatHandles(), legs: rig.sides.map(() => ({ fk: { flex: f, knee: k, ankle: 0.1 } })) };
+  return { root, arms: seatHandles(), legs: rig.sides.map(() => ({ fk: { flex: f - lean, knee: k, ankle: 0.1 } })) };
 }
 // seated leg curl: legs out straight over a pad, heels pulled down and back under the seat
 function seatedLegCurlPose(u) {
@@ -1922,16 +2027,22 @@ function seatedLegCurlPose(u) {
 }
 // lying leg curl: face down on the bench, knees just past its end, heels curl up towards the glutes
 const CURL_BENCH_Y = 4.6;
+const curlBenchY = () => CURL_BENCH_Y + 2.2 * fp('hip', 0);   // higher when bent, so the head stays off the floor
 function lyingLegCurlPose(u) {
-  const h = midHips(), root = rootAt(ON_FRONT, V3(0, h.y, 1.45), V3(1.5, CURL_BENCH_Y, 0)), k = lerp(0.1, 1.85, u);
-  const L = rig.sides[0], Kw = toW(root, L.Kn).setZ(0);
+  // hump: the trunk slopes down from the hips by this angle, the thighs stay level (a bent leg curl bench)
+  const hump = fp('hip', 0), piv = V3(1.5, curlBenchY(), 0), tilt = qAxis(AXIS_Z, hump);
+  const h = midHips(), flat = rootAt(ON_FRONT, V3(0, h.y, 1.45), piv), root = rootAt(headUp(ON_FRONT, -hump), V3(0, h.y, 1.45), piv);
+  const k = lerp(0.1, fp('depth', 1.85), u), L = rig.sides[0], Kw = toW(root, L.H).add(dirW(flat, L.Kn.clone().sub(L.H))).setZ(0);
   // shin direction in world: along +x (towards the feet) when straight, turning up as the knee bends
   const sh = V3(Math.cos(k), Math.sin(k), 0), up = V3(-Math.sin(k), Math.cos(k), 0);
   gearPts.shinPad = Kw.addScaledVector(sh, L.ls * 0.85).addScaledVector(up, 0.75);
   return {
     root,
-    arms: rig.sides.map(s => { const S = toW(root, s.S); return armTo(V3(S.x - 1.6, CURL_BENCH_Y - 0.9, S.z * 1.5), V3(0, 1, 0), V3(0, 0, -Math.sign(S.z))); }),
-    legs: rig.sides.map(() => ({ fk: { knee: k, ankle: 0.3 } })),
+    arms: rig.sides.map(s => {
+      const S = toW(flat, s.S), hand = V3(S.x - 1.6, piv.y - 0.9, S.z * 1.5).sub(piv).applyQuaternion(tilt).add(piv);
+      return armTo(hand, V3(0, 1, 0).applyQuaternion(tilt), V3(0, 0, -Math.sign(S.z)));
+    }),
+    legs: rig.sides.map(() => ({ fk: { flex: hump, knee: k, ankle: fp('ankle', 0.3) } })),
   };
 }
 // hip abduction / adduction machine: seated, knees bent, thighs swing apart against pads on the outside / inside of the knees
@@ -2766,10 +2877,11 @@ function inclineGear(g) {
   return h => barBetween(bar, h);
 }
 function inclineBench(g) {
+  const ang = fp('bench', INCLINE);
   box(g, 3.2, 0.5, 2.6, GEAR_MAT.pad, SEAT.x + 1.4, SEAT.y - 0.25, 0);                     // seat
-  const len = 9, dir = V3(-Math.cos(INCLINE), Math.sin(INCLINE), 0), nrm = V3(Math.sin(INCLINE), Math.cos(INCLINE), 0);
+  const len = 9, dir = V3(-Math.cos(ang), Math.sin(ang), 0), nrm = V3(Math.sin(ang), Math.cos(ang), 0);
   const c = SEAT.clone().addScaledVector(dir, len / 2).addScaledVector(nrm, -0.25);
-  box(g, len, 0.5, 2.6, GEAR_MAT.pad, c.x, c.y, 0, -INCLINE);                                // back pad
+  box(g, len, 0.5, 2.6, GEAR_MAT.pad, c.x, c.y, 0, -ang);                                // back pad
   box(g, 0.4, SEAT.y - 0.5, 0.4, GEAR_MAT.frame, SEAT.x + 1.4, (SEAT.y - 0.5) / 2, 0);
   const back = SEAT.clone().addScaledVector(dir, len * 0.7);
   box(g, 0.4, back.y - 0.5, 0.4, GEAR_MAT.frame, back.x, (back.y - 0.5) / 2, 0);
@@ -2801,17 +2913,18 @@ function rowGear(g) {
   box(g, 3.4, 4.2, 0.4, GEAR_MAT.frame, 0, 2.1, 8.3);       // foot plate
   box(g, 1.2, 8, 1.2, GEAR_MAT.frame, 0, 4, 9.6);           // tower
   const handle = new THREE.Group(); g.add(handle);
-  cylZ(handle, 0.13, 0.9, GEAR_MAT.steel, 0, 10);
+  cylZ(handle, 0.13, 2 * fp('grip', 0.3) + 0.3 + sstep(0.5, 1, fp('grip', 0.3)), GEAR_MAT.steel, 0, 10);
   const cable = rod(g, 0.06, GEAR_MAT.cable);
   return h => { barBetween(handle, h); cable.span(V3(0, handle.position.y, 9.0), handle.position); };   // level cable
 }
 function facePullGear(g) {
-  cableTower(g, 0, 9, 16.3);
+  const py = fp('pulley', 16.3);
+  cableTower(g, 0, 9, py);
   const ropes = [rod(g, 0.12, GEAR_MAT.cable), rod(g, 0.12, GEAR_MAT.cable)], cable = rod(g, 0.06, GEAR_MAT.cable);
   return h => {
-    const knot = h.grip[0].clone().add(h.grip[1]).multiplyScalar(0.5).add(V3(0, 0, 0.8));
+    const knot = V3(...FORM.ropeKnot(h.grip[0].toArray(), h.grip[1].toArray(), py));
     ropes.forEach((r, j) => r.span(knot, h.grip[j]));
-    cable.span(V3(0, 16.3, 8.4), knot);
+    cable.span(V3(0, py, 8.4), knot);
   };
 }
 function externalRotationGear(g) {
@@ -2900,7 +3013,9 @@ function cableFlyGear(g) {
 function legMachine(g, withPad) {
   const back = rig.zBack - midHips().z;
   box(g, 3.6, 0.6, 4.4, GEAR_MAT.pad, 0, PRESS_SEAT_Y - 1.15, back + 2.4);
-  box(g, 3.6, 7, 0.6, GEAR_MAT.pad, 0, PRESS_SEAT_Y + 3.0, back - 0.35);
+  // the back pad leans back about the hips
+  const rest = new THREE.Group(); rest.position.set(0, PRESS_SEAT_Y, 0); rest.rotation.x = -fp('lean', 0); g.add(rest);
+  box(rest, 3.6, 7, 0.6, GEAR_MAT.pad, 0, 3.0, back - 0.35);
   box(g, 1.0, PRESS_SEAT_Y - 1.4, 2.5, GEAR_MAT.frame, 0, (PRESS_SEAT_Y - 1.4) / 2, back + 2.4);
   for (const sg of [1, -1]) box(g, 0.3, 0.3, 1.4, GEAR_MAT.steel, sg * 2.8, PRESS_SEAT_Y + 0.4, 0.8);   // side handles
   if (!withPad) return null;
@@ -2915,10 +3030,16 @@ function seatedLegCurlGear(g) {
   return upd;
 }
 function lyingLegCurlGear(g) {
-  // pad from the head to just above the knees, so the thighs lie on it and only the lower legs move
-  box(g, 18.6, 0.6, 2.8, GEAR_MAT.pad, -4.2, CURL_BENCH_Y - 0.3, 0);
-  for (const x of [-11.5, 4.0]) box(g, 0.5, CURL_BENCH_Y - 0.6, 0.5, GEAR_MAT.frame, x, (CURL_BENCH_Y - 0.6) / 2, 0);
-  for (const sg of [1, -1]) box(g, 0.3, 0.3, 1.2, GEAR_MAT.steel, -10.5, CURL_BENCH_Y - 0.9, sg * 2.3);   // handles
+  // pad from the head to just above the knees, so the thighs lie on it and only the lower legs move. two parts that
+  // meet under the hips: the trunk part slopes down when the bench is bent
+  const y = curlBenchY(), hump = fp('hip', 0), trunk = new THREE.Group();
+  trunk.position.set(1.5, y, 0); trunk.rotation.z = hump; g.add(trunk);
+  box(trunk, 15, 0.6, 2.8, GEAR_MAT.pad, -7.5, -0.3, 0);
+  box(g, 3.6, 0.6, 2.8, GEAR_MAT.pad, 3.3, y - 0.3, 0);
+  for (const sg of [1, -1]) box(trunk, 0.3, 0.3, 1.2, GEAR_MAT.steel, -12.0, -0.9, sg * 2.3);   // handles
+  const far = 1.5 - 13 * Math.cos(hump), farY = Math.max(0.3, y - 0.6 - 13 * Math.sin(hump));
+  box(g, 0.5, farY, 0.5, GEAR_MAT.frame, far, farY / 2, 0);
+  box(g, 0.5, y - 0.6, 0.5, GEAR_MAT.frame, 4.0, (y - 0.6) / 2, 0);
   const pad = cylZ(g, 0.5, 4.2, GEAR_MAT.pad);   // across the legs (along z)
   return () => pad.position.copy(gearPts.shinPad);
 }
@@ -3089,13 +3210,19 @@ function pillowGear(g) { matGear(g); box(g, 3, 1.6, 2.4, GEAR_MAT.fabric, -16.8,
 
 // ---------- putting the pose on the body ----------
 const GEARS = new Map();   // exercise name -> { group, update }
+const gearKey = def => def.name + (formFor(def) ? '|form' : '');
 function gearOf(def) {
-  if (!GEARS.has(def.name)) {
-    const group = new THREE.Group();
-    gear.add(group);
-    GEARS.set(def.name, { group, update: def.gear(group) || null });
-  }
-  return GEARS.get(def.name);
+  const key = gearKey(def), vals = formFor(def), old = GEARS.get(key);
+  // adjusted form: its own copy of the equipment, rebuilt when a value that shapes it changes
+  const sig = vals ? FORM.EX[def.name].params.filter(p => p.gear).map(p => vals[p.k]).join() : '';
+  if (old && old.sig === sig) return old;
+  if (old) { gear.remove(old.group); old.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  const group = new THREE.Group();
+  gear.add(group);
+  fv = vals;
+  GEARS.set(key, { group, update: def.gear(group) || null, sig });
+  if (old) group.visible = old.group.visible;
+  return GEARS.get(key);
 }
 
 // shows the rotations Rb (per bone) and body placement (q, p): chains the joints again so the limbs stay
@@ -3231,10 +3358,10 @@ function updateMotion(dt) {
     if (camGoal === null) camGoal = VIEW_ANGLE.front;
   }
   if (!motion) return;
-  motion.t += dt;
+  if (motion.def) formClock(dt); else motion.t += dt;
   motion.blend = Math.min(1, motion.blend + dt / 0.9);
   const b = sstep(0, 1, motion.blend);
-  for (const [name, g] of GEARS) g.group.visible = !!motion.def && name === motion.def.name && b > 0.92;
+  for (const [name, g] of GEARS) g.group.visible = !!motion.def && name === gearKey(motion.def) && b > 0.92;
   gear.visible = !!motion.def && b > 0.92;
   if (motion.def) {
     // slow, even rep: starts at u = 0, reaches u = 1 half way through the period
@@ -3242,6 +3369,7 @@ function updateMotion(dt) {
     // ph = u / 4 so alternating exercises show their first side fully out at u = 1)
     const ph = freezePh !== null ? freezePh : motionFreeze !== null ? motionFreeze * 0.25 : (motion.t / motion.def.period) % 1;
     solvePose(motionPose(motion.def, motionFreeze !== null ? motionFreeze : 0.5 - 0.5 * Math.cos(2 * Math.PI * ph), ph));
+    if (form.on) placeDots();
     gearOf(motion.def);
   }
   blendShown(motion.from, b, !motion.def);
@@ -3266,16 +3394,21 @@ function refresh() {
   // schedule view: colour every gym muscle by its weekly training volume (when nothing is selected)
   const heat = !sel && heatActive() ? weeklySets() : null;
   const mob = heat ? weeklyMobility() : null;
+  // form lab: colour by how hard each muscle works (or by the change against standard form)
+  const lab = form.on && form.res && ex && ex === state.exercise ? formColors() : null;
   for (const m of muscles) {
     const id = m.userData.id;
     // one-sided exercises (split squat, one-arm cable work...): only the working side's muscles count
     const side = motionOf(ex) ? motionOf(ex).side : undefined;
-    const role = sel && !(side !== undefined && m.userData.side === 1 - side) ? roleOf(id) : null;
+    let role = sel && !(side !== undefined && m.userData.side === 1 - side) ? roleOf(id) : null;
+    const lc = lab && !(side !== undefined && m.userData.side === 1 - side) ? lab[id] : null;
+    if (lab) role = lc ? lc.role : null;
     // x-ray: only primary muscles stay solid, so deep primaries show through secondary ones
     const ghost = peeled.has(m) || (sel && state.xray && role !== 'p');
     let col = id.startsWith('z:') ? COLORS.other : COLORS.normal;
     if (sel) col = role === 'p' ? COLORS.primary : role === 's' ? COLORS.secondary : COLORS.dim;
-    else if (heat) col = id.startsWith('z:') ? COLORS.dim : STATUS[statusOf(heat[id])].color3;
+    if (lc) col = lc.color;
+    else if (!sel && heat) col = id.startsWith('z:') ? COLORS.dim : STATUS[statusOf(heat[id])].color3;
     // stretch stripes in the schedule view
     const lvl = mob && !id.startsWith('z:') ? stretchOf(mob[id]) : null;
     m.material.userData.stripe.uStripe.value = lvl ? 1 : 0;
@@ -3283,7 +3416,7 @@ function refresh() {
     m.material.color.copy(col);
     const hov = id === state.hover && !ghost;
     m.material.emissive.set(hov ? '#ffb347' : '#ff2000');
-    m.material.emissiveIntensity = hov ? 0.35 : role === 'p' ? 0.25 : 0;
+    m.material.emissiveIntensity = hov ? 0.35 : role === 'p' && !(lc && lc.cool) ? 0.25 : 0;
     // involved muscles stay clearly visible even when see-through; others become faint
     setGhost(m.material, ghost, role === 'p' ? 0.5 : role === 's' ? 0.4 : 0.08);
     m.userData.ghost = ghost;
@@ -3295,6 +3428,8 @@ function refresh() {
   tendons.forEach(t => { t.userData.ghost = tendonGhost; });
 
   document.getElementById('legend').style.display = ex ? 'block' : 'none';
+  document.getElementById('legend').innerHTML = (lab ? FORM_LEGEND[form.mode] : [['#ff3b2b', 'Primary'], ['#ef8f5f', 'Secondary']])
+    .map(([c, t]) => `<div><span style="background:${c}"></span>${t}</div>`).join('');
   const heatLegend = document.getElementById('heat-legend');
   heatLegend.style.display = heat ? 'block' : 'none';
   heatLegend.innerHTML = '<div style="margin-bottom:4px;color:var(--muted)">Weekly sets</div>' +
@@ -3412,12 +3547,15 @@ const videoUrl = ex => 'https://www.youtube.com/results?search_query=' +
   encodeURIComponent(ex.name + ' proper form') + '&sp=EgIYAQ%253D%253D';
 
 function selectMuscle(id) {
+  if (form.on) setFormOpen(false);
   state.muscle = id; state.exercise = null;
   renderPanel(); refresh();
 }
 function selectExercise(ex) {
   state.exercise = state.exercise === ex ? null : ex;
   state.muscle = null;
+  // the form lab follows the selection while it can be adjusted
+  if (form.on) setFormOpen(!!state.exercise && !!FORM.EX[state.exercise.name]);
   // turn the model to the side where the primary muscles mostly are (front z > 0, back z < 0)
   // (exercises with a motion set their own camera view, see updateMotion)
   if (state.exercise && !motionOf(state.exercise)) {
@@ -3463,7 +3601,10 @@ function renderPanel() {
       ${ex.caution ? `<div class="caution-note">⚠ Back caution: ${esc(ex.caution)}</div>` : ''}
       <div class="row"><b>${ex.mobility ? 'Stretches' : 'Primary'}</b><div class="tags">${tagHtml(ex.p)}</div></div>
       ${ex.s.length ? `<div class="row"><b>${ex.mobility ? 'Also' : 'Secondary'}</b><div class="tags">${tagHtml(ex.s, 's')}</div></div>` : ''}
-      <a class="yt" href="${videoUrl(ex)}" target="_blank" rel="noopener">▶ Watch form video</a>`;
+      <div class="actions" style="align-items:center;margin-top:10px">
+        ${FORM.EX[ex.name] ? `<button class="btn" id="form-open" title="Change grip, angles and depth, and see which muscles work more or less">${form.on ? 'Close form lab' : '✥ Adjust form'}</button>` : ''}
+        <a class="yt" style="margin-top:0" href="${videoUrl(ex)}" target="_blank" rel="noopener">▶ Watch form video</a>
+      </div>`;
   } else if (state.muscle) {
     const m = MUSCLES[state.muscle];
     focusEl.innerHTML = `<button class="close" title="Clear">×</button>
@@ -3501,6 +3642,7 @@ function renderPanel() {
 // one delegated click handler for the whole panel
 document.getElementById('panel').addEventListener('click', ev => {
   if (ev.target.closest('a')) return;          // video / credit links just open
+  if (ev.target.closest('#form-open')) { setFormOpen(!form.on); return; }
   const add = ev.target.closest('[data-add]');
   if (add) { addToWorkout(EXERCISES[+add.dataset.add]); return; }
   const tag = ev.target.closest('[data-muscle]');
@@ -3508,14 +3650,329 @@ document.getElementById('panel').addEventListener('click', ev => {
   const exEl = ev.target.closest('[data-ex]');
   if (exEl) { selectExercise(EXERCISES[+exEl.dataset.ex]); return; }
   const chip = ev.target.closest('[data-group]');
-  if (chip) { state.group = chip.dataset.group; state.muscle = null; state.exercise = null; renderPanel(); refresh(); return; }
-  if (ev.target.closest('.close')) { state.muscle = null; state.exercise = null; renderPanel(); refresh(); }
+  if (chip) { state.group = chip.dataset.group; state.muscle = null; state.exercise = null; if (form.on) setFormOpen(false); renderPanel(); refresh(); return; }
+  if (ev.target.closest('.close')) { if (form.on) setFormOpen(false); state.muscle = null; state.exercise = null; renderPanel(); refresh(); }
 });
 document.getElementById('search').addEventListener('input', ev => { state.query = ev.target.value; renderPanel(); });
 // drag an exercise from the list into a workout on the left
 listEl.addEventListener('dragstart', ev => {
   const exEl = ev.target.closest('[data-ex]');
   if (exEl) { ev.dataTransfer.setData('text/plain', exEl.dataset.ex); ev.dataTransfer.effectAllowed = 'copy'; }
+});
+
+// ======================= form lab =======================
+// drag the dots on the body or move the sliders to change how the exercise is done; form.js estimates how the work
+// moves between the muscles. nothing here changes the training schedule.
+const formEl = document.getElementById('form'), dotsEl = document.getElementById('dots');
+const FORM_LEGEND = {
+  load: [['#ff3b2b', 'Works hardest'], ['#ef8f5f', 'Works a lot'], ['#7d5a4c', 'Works a little']],
+  change: [['#ff3b2b', 'More than standard form'], ['#8d8580', 'About the same'], ['#3f8cff', 'Less than standard form']],
+};
+const formSpec = () => (state.exercise && FORM.EX[state.exercise.name]) || null;
+const formVals = () => form.vals[state.exercise.name];
+const arr = v => [v.x, v.y, v.z];
+
+function setFormOpen(on) {
+  const spec = formSpec();
+  on = on && !!spec;
+  form.on = on; form.hold = null; form.paused = false; form.compare = false; form.res = form.std = null;
+  document.body.classList.toggle('form-open', on);
+  formEl.hidden = !on; dotsEl.innerHTML = ''; dots = [];
+  resize();
+  if (motionOf(state.exercise)) camDist = viewDist(motionOf(state.exercise).view), camGoal ??= motion && motion.def ? new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta : null;
+  if (on) {
+    if (!rig) rig = buildRig();
+    form.vals[state.exercise.name] ||= Object.fromEntries(spec.params.map(p => [p.k, p.def]));
+    form.std = analyseForm(Object.fromEntries(spec.params.map(p => [p.k, p.def])));
+    form.res = analyseForm(formVals());
+    renderForm(); makeDots();
+    if (matchMedia('(max-width: 820px)').matches) scrollTo(0, 0);
+  }
+  renderPanel(); refresh();
+}
+
+// the target pose (rig.R / rig.root) for values v at phase ph of the rep; u = how far into the rep (0..1)
+function poseForm(v, ph) {
+  const def = motionOf(state.exercise), u = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph), keep = form.vals[def.name], cmp = form.compare;
+  form.vals[def.name] = v; form.compare = false;
+  try { solvePose(motionPose(def, u, ph)); } finally { form.vals[def.name] = keep; form.compare = cmp; }
+  return u;
+}
+// what form.js needs to know about the posed skeleton, in plain [x, y, z] arrays
+const SLOT = { pelvis: () => 0, lumbar: () => SPINE1, thorax: () => SPINE2, head: () => HEADB, scap: scapIx, hum: j => boneIx(j, UPPER),
+  thigh: j => boneIx(j, THIGH), shin: j => boneIx(j, SHIN), foot: j => boneIx(j, FOOT) };
+// world position of a point of the standing body (left side coordinates; mirrored for the right) that moves with a bone
+function onBone(i, j, p) {
+  const v = V3(j ? -p[0] : p[0], p[1], p[2]).sub(rig.pivot[i]).applyQuaternion(rig.R[i]).add(jointPos(i));
+  return toW(rig.root, v);
+}
+function formFrame() {
+  const world = i => arr(toW(rig.root, jointPos(i)));
+  return {
+    joints: rig.sides.map((s, j) => {
+      const h = boneIx(j, HAND);
+      return { S: world(boneIx(j, UPPER)), E: world(boneIx(j, FORE)), W: world(h), H: world(boneIx(j, THIGH)), K: world(boneIx(j, SHIN)), A: world(boneIx(j, FOOT)),
+        G: arr(toW(rig.root, s.G0.clone().sub(rig.pivot[h]).applyQuaternion(rig.R[h]).add(jointPos(h)))) };
+    }),
+    at: (slot, j, p) => arr(onBone(SLOT[slot](j), j, p)),
+    dir: (slot, j, d) => arr(dirW(rig.root, V3(j ? -d[0] : d[0], d[1], d[2]).applyQuaternion(rig.R[SLOT[slot](j)]))),
+  };
+}
+function analyseForm(v) {
+  return FORM.analyse(state.exercise.name, v, ph => { const u = poseForm(v, ph); return { f: formFrame(), u, e: alt(ph) }; });
+}
+
+// angle between the upper arm and the side of the body at the moment the elbow dot is dragged
+function elbowAngle(v) {
+  const h = formSpec().handles.find(x => x.at === 'elbow');
+  poseForm(v, h.ph);
+  const f = formFrame(), { S, E } = f.joints[h.side], a = V3(...E).sub(V3(...S)).normalize();
+  return Math.round(a.angleTo(V3(...f.dir('thorax', h.side, [0, -1, 0]))) * 180 / Math.PI);
+}
+const paramText = p => p.options ? p.options[formVals()[p.k]] : p.angle ? `${elbowAngle(formVals())}° from the body` : p.show(formVals()[p.k]);
+const formChanged = () => formSpec().params.some(p => Math.abs(formVals()[p.k] - p.def) > 1e-3);
+
+function renderForm() {
+  const spec = formSpec(), v = formVals();
+  formEl.innerHTML = `<div class="head"><h3>Adjust form</h3><button class="icon" data-f="close" title="Close">✕</button></div>
+    <div class="note">Drag the yellow dots on the body or use the sliders.${spec.stretch ? '' : ` Same weight for every form (${spec.weight}).`}</div>
+    ${spec.params.map(p => `<div class="fp-row" data-p="${p.k}"><div class="top"><span>${p.label}</span><span class="val"></span></div>
+      ${p.options ? `<div class="seg" style="margin-top:4px">${p.options.map((o, i) => `<button data-opt="${i}">${o}</button>`).join('')}</div>`
+        : `<input type="range" aria-label="${p.label}" min="${p.min}" max="${p.max}" step="${(p.max - p.min) / 200}" value="${v[p.k]}"><div class="ends"><span>${p.lo}</span><span>${p.hi}</span></div>`}</div>`).join('')}
+    <div class="actions">
+      <button class="btn" data-f="reset">Reset</button>
+      <button class="btn" data-f="compare" title="Show the standard form on the body">Show standard</button>
+      <button class="btn" data-f="pause">Pause</button>
+    </div>
+    <div id="form-res"></div>`;
+  renderFormResults();
+}
+
+function renderFormResults() {
+  const spec = formSpec(), res = form.res, std = form.std, ex = state.exercise;
+  for (const p of spec.params) {
+    const row = formEl.querySelector(`[data-p="${p.k}"]`), v = formVals()[p.k];
+    row.querySelector('.val').textContent = p.options ? '' : paramText(p);
+    const input = row.querySelector('input'); if (input) input.value = v;
+    row.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('on', +b.dataset.opt === v));
+  }
+  formEl.querySelector('[data-f=reset]').disabled = !formChanged();
+  formEl.querySelector('[data-f=compare]').textContent = form.compare ? 'Show my form' : 'Show standard';
+  formEl.querySelector('[data-f=pause]').textContent = form.paused ? 'Play' : 'Pause';
+  const pct = (a, b) => Math.round((a / b - 1) * 100);
+  const chg = (d, small) => small || Math.abs(d) < 2 ? '<span class="chg">=</span>' : `<span class="chg ${d > 0 ? 'up' : 'down'}">${d > 200 ? '>+200' : (d > 0 ? '+' : '−') + Math.abs(d)}%</span>`;
+  const out = formEl.querySelector('#form-res');
+  let html = '';
+  if (spec.stretch) {
+    // stretches: longest point of each stretched muscle
+    const ids = [...ex.p, ...ex.s].filter(id => res.long[id]);
+    html += '<h4>Stretch (muscle length vs standard form)</h4>' + ids.map(id => row(MUSCLES[id].name, res.long[id] / 1.6, std.long[id] / 1.6, chg(pct(res.long[id], std.long[id])))).join('');
+  } else {
+    const top = formTop(), ids = formIds();
+    html += `<div class="top" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><b>Muscle load</b>
+      <span class="seg"><button data-mode="load" class="${form.mode === 'load' ? 'on' : ''}">Load</button><button data-mode="change" class="${form.mode === 'change' ? 'on' : ''}">Change</button></span></div>
+      <div class="note">Bar = your form, white line = standard form.</div>`;
+    html += ids.map(id => {
+      const a = res.load[id] || 0, b = std.load[id] || 0, long = res.long[id] && std.long[id] ? res.long[id] / std.long[id] : 1;
+      const len = long > 1.06 ? ' <span title="Reaches a longer, more stretched position" style="color:#5fd3c6">↔ longer</span>' : long < 0.94 ? ' <span title="Stays shorter, less stretched" style="color:var(--muted)">shorter</span>' : '';
+      return row(MUSCLES[id].name + len, a / top, b / top, b < 0.03 * top ? (a > 0.06 * top ? '<span class="chg up">new</span>' : chg(0)) : chg(pct(a, b)));
+    }).join('');
+    const js = Object.keys(std.joints).filter(k => std.joints[k] > 3 || res.joints[k] > 3), jt = Math.max(...js.map(k => Math.max(res.joints[k], std.joints[k])));
+    html += '<h4>Joint load (peak turning force)</h4>' + js.map(k => row(k, res.joints[k] / jt, std.joints[k] / jt, chg(pct(res.joints[k], Math.max(std.joints[k], 1))))).join('');
+    const back = std.joints['Lower back'] > 3 ? pct(res.joints['Lower back'], std.joints['Lower back']) : 0;
+    if (back >= 10) html += `<div class="sum warn-back">⚠ Lower back load is ${back}% higher than in standard form.</div>`;
+  }
+  html += `<div class="note" style="margin-top:10px">Estimate from joint positions, muscle leverage and strength. It is not measured activation or growth. Trust the direction more than the exact number.</div>`;
+  out.innerHTML = html;
+  function row(name, a, b, change) {
+    const w = x => Math.min(100, Math.max(0, x * 100)).toFixed(1);
+    return `<div class="fr-row"><span>${name}</span><span class="bar"><i style="width:${w(a)}%;background:${a >= 0.6 ? '#ff3b2b' : a >= 0.25 ? '#ef8f5f' : '#9a7466'}"></i><b style="left:${w(b)}%"></b></span>${change}</div>`;
+  }
+}
+// scale: the hardest working muscle in standard form = 100 %
+const formTop = () => Math.max(...Object.values(form.std.load), 1e-6);
+// muscles worth showing: the exercise's own ones and everything that does a real share of the work
+function formIds() {
+  const { p, s } = state.exercise, top = formTop(), big = id => Math.max(form.res.load[id] || 0, form.std.load[id] || 0);
+  const own = id => [...p, ...s].includes(id) && big(id) > 0.02 * top;
+  const most = Object.keys(form.std.load).filter(id => MUSCLES[id] && big(id) > 0.1 * top).sort((a, b) => big(b) - big(a)).slice(0, 10);
+  return Object.keys(form.std.load).filter(id => MUSCLES[id] && (own(id) || most.includes(id)))
+    .sort((a, b) => (form.std.load[b] || 0) - (form.std.load[a] || 0));
+}
+// body colours per muscle: { color, role } (role decides what stays solid in x-ray)
+function formColors() {
+  const o = {}, spec = formSpec();
+  if (spec.stretch) {
+    for (const id of [...state.exercise.p, ...state.exercise.s]) o[id] = { color: state.exercise.p.includes(id) ? COLORS.primary : COLORS.secondary, role: state.exercise.p.includes(id) ? 'p' : 's' };
+    return o;
+  }
+  const top = formTop();
+  for (const id of formIds()) {
+    const shown = form.compare ? form.std : form.res, a = (shown.load[id] || 0) / top, d = ((form.res.load[id] || 0) - (form.std.load[id] || 0)) / top;
+    if (form.mode === 'change') {
+      const t = Math.min(1, Math.abs(d) / 0.3);
+      o[id] = { color: new THREE.Color('#8d8580').lerp(new THREE.Color(d > 0 ? '#ff3b2b' : '#3f8cff'), Math.sqrt(t)), role: Math.abs(d) > 0.03 || a > 0.3 ? 'p' : 's', cool: d <= 0.03 };
+    } else {
+      const c = a < 0.35 ? new THREE.Color('#5d4a44').lerp(COLORS.secondary, a / 0.35) : COLORS.secondary.clone().lerp(COLORS.primary, Math.min(1, (a - 0.35) / 0.4));
+      o[id] = { color: c, role: a > 0.25 ? 'p' : 's' };
+    }
+  }
+  return o;
+}
+
+// recalculates at most once per frame while something is dragged
+let formQueued = false;
+function formUpdate() {
+  if (formQueued) return;
+  formQueued = true;
+  requestAnimationFrame(() => {
+    formQueued = false;
+    if (!form.on) return;
+    form.res = analyseForm(formVals());
+    renderFormResults(); refresh();
+  });
+}
+// the rep runs on, except while something is being adjusted: then it moves to the moment that shows the change
+let holdTimer = 0;
+function formClock(dt) {
+  if (!form.on || form.hold === null) { if (!(form.on && form.paused)) motion.t += dt; return; }
+  const T = motion.def.period, ph = (motion.t / T) % 1;
+  motion.t = (ph + (form.hold - ph) * (1 - Math.exp(-dt * 10))) * T;
+}
+const holdAt = ph => { clearTimeout(holdTimer); form.hold = ph; form.compare = false; };
+const releaseHold = ms => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { form.hold = null; }, ms); };
+
+formEl.addEventListener('input', ev => {
+  const row = ev.target.closest('[data-p]');
+  if (!row) return;
+  const k = row.dataset.p, h = formSpec().handles.find(x => x.k.includes(k));
+  formVals()[k] = +ev.target.value;
+  holdAt(h ? h.ph : 0.5); releaseHold(1200);
+  formUpdate();
+});
+formEl.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.opt !== undefined) { formVals()[b.closest('[data-p]').dataset.p] = +b.dataset.opt; form.compare = false; formUpdate(); return; }
+  if (b.dataset.mode) { form.mode = b.dataset.mode; renderFormResults(); refresh(); return; }
+  if (b.dataset.f === 'close') setFormOpen(false);
+  if (b.dataset.f === 'reset') { for (const p of formSpec().params) formVals()[p.k] = p.def; form.compare = false; formUpdate(); }
+  if (b.dataset.f === 'compare') { form.compare = !form.compare; renderFormResults(); refresh(); }
+  if (b.dataset.f === 'pause') { form.paused = !form.paused; renderFormResults(); }
+});
+
+// ---- dots ----
+// world position of a dot in the pose that was solved last
+function dotPos(h) {
+  const j = h.side, J = i => toW(rig.root, jointPos(i));
+  if (h.at === 'pulley') return V3(0, (formFor(motion.def) || {}).pulley ?? 16.3, 8.4);
+  if (h.at === 'hand') { const b = boneIx(j, HAND); return toW(rig.root, rig.sides[j].G0.clone().sub(rig.pivot[b]).applyQuaternion(rig.R[b]).add(jointPos(b))); }
+  if (h.at === 'head') return onBone(HEADB, 0, [0, 17, 0]);
+  if (h.at === 'toe') return onBone(boneIx(j, FOOT), j, [1.1, 0.2, 1.5]);
+  return J(boneIx(j, { elbow: FORE, knee: SHIN, foot: FOOT, hip: THIGH }[h.at]));
+}
+function toScreen(p) {
+  const v = p.clone().project(camera);
+  return [(v.x + 1) / 2 * viewer.clientWidth, (1 - v.y) / 2 * viewer.clientHeight];
+}
+let dots = [], drag = null;
+function makeDots() {
+  dots = formSpec().handles.map((h, i) => {
+    const el = document.createElement('div');
+    el.className = 'fdot'; el.dataset.i = i;
+    el.innerHTML = `<span>${h.k.map(k => formSpec().params.find(p => p.k === k).label).join(' + ')}</span>`;
+    dotsEl.append(el);
+    return { h, el };
+  });
+}
+function placeDots() {
+  for (const d of dots) {
+    const [x, y] = toScreen(dotPos(d.h));
+    d.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    d.el.classList.toggle('left', x > viewer.clientWidth - 160);   // label on the other side near the edge
+    d.el.style.visibility = form.compare || motion.blend < 0.9 ? 'hidden' : 'visible';
+  }
+}
+dotsEl.addEventListener('pointerdown', ev => {
+  const el = ev.target.closest('.fdot');
+  if (!el) return;
+  ev.preventDefault();
+  const d = dots[+el.dataset.i], vr = viewer.getBoundingClientRect();
+  camGoal = null; camDist = null;
+  // the rep first moves to the moment where this dot has the most effect; the dot is followed relative to the grab point
+  holdAt(d.h.ph);
+  poseForm(formVals(), d.h.ph);
+  drag = { d, id: ev.pointerId, from: [ev.clientX - vr.left, ev.clientY - vr.top], at: toScreen(dotPos(d.h)) };
+  el.setPointerCapture(ev.pointerId); el.classList.add('drag');
+});
+dotsEl.addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const vr = viewer.getBoundingClientRect(), { h } = drag.d;
+  const goal = [drag.at[0] + ev.clientX - vr.left - drag.from[0], drag.at[1] + ev.clientY - vr.top - drag.from[1]];
+  dragTo(h, goal);
+  formUpdate();
+});
+// changes the dot's one or two values so that the dot comes as close as possible to a screen point: gauss-newton
+// steps with measured screen movement per value, and a search over the whole range when that gets stuck
+function dragTo(h, goal) {
+  const v = formVals(), ps = h.k.map(k => formSpec().params.find(p => p.k === k));
+  const where = () => { poseForm(v, h.ph); return toScreen(h.at === 'pulley' ? V3(0, v.pulley, 8.4) : dotPos(h)); };
+  const miss = () => { const q = where(); return Math.hypot(goal[0] - q[0], goal[1] - q[1]); };
+  const newton = () => { for (let it = 0; it < 4; it++) {
+    const at = where(), e = [goal[0] - at[0], goal[1] - at[1]];
+    const J = ps.map(p => {
+      const span = p.max - p.min, d = (v[p.k] > p.max - 0.02 * span ? -0.02 : 0.02) * span, old = v[p.k];
+      v[p.k] = old + d; const q = where(); v[p.k] = old;
+      return [(q[0] - at[0]) / d * span, (q[1] - at[1]) / d * span];   // pixels per full slider
+    });
+    const dt = (a, b) => a[0] * b[0] + a[1] * b[1], lam = 25;   // damping: values that barely move the dot do not jump
+    let x;
+    if (J.length === 1) x = [dt(J[0], e) / (dt(J[0], J[0]) + lam)];
+    else {
+      const a = dt(J[0], J[0]) + lam, b = dt(J[0], J[1]), c = dt(J[1], J[1]) + lam, f = dt(J[0], e), g = dt(J[1], e), D = a * c - b * b;
+      x = [(f * c - g * b) / D, (g * a - f * b) / D];
+    }
+    ps.forEach((p, i) => {
+      const span = p.max - p.min, s = Math.max(-0.35, Math.min(0.35, x[i]));
+      v[p.k] = Math.min(p.max, Math.max(p.min, v[p.k] + s * span));
+    });
+  } };
+  newton();
+  const got = miss(), kept = ps.map(p => v[p.k]);
+  if (got < 12) return;
+  const n = ps.length === 1 ? 24 : 7, val = (p, i) => p.min + (p.max - p.min) * i / n;
+  let best = got - 4, pick = kept;   // only jump when it is clearly closer
+  for (let i = 0; i <= n; i++) for (let k = 0; k <= (ps[1] ? n : 0); k++) {
+    v[ps[0].k] = val(ps[0], i); if (ps[1]) v[ps[1].k] = val(ps[1], k);
+    const m = miss();
+    if (m < best) { best = m; pick = ps.map(p => v[p.k]); }
+  }
+  ps.forEach((p, i) => { v[p.k] = pick[i]; });
+  if (pick !== kept) newton();
+}
+const endDrag = ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.d.el.classList.remove('drag'); drag = null; releaseHold(900); formUpdate();
+};
+dotsEl.addEventListener('pointerup', endDrag);
+dotsEl.addEventListener('pointercancel', endDrag);
+// test hook: values, results and dot positions for tools/form_check.py
+Object.assign(window.mmTest, {
+  form(name, v) {
+    state.exercise = exByName[name]; state.muscle = null; setFormOpen(true);
+    const spec = formSpec(), base = Object.fromEntries(spec.params.map(p => [p.k, p.def]));
+    return { std: analyseForm(base), res: analyseForm({ ...base, ...v }) };
+  },
+  formSpecs: () => Object.entries(FORM.EX).map(([name, x]) => ({ name, params: x.params.map(p => ({ k: p.k, min: p.min ?? 0, max: p.max ?? p.options.length - 1, def: p.def })) })),
+  holdDot(i) { camGoal = null; holdAt(dots[i].h.ph); releaseHold(20000); },
+  // values of a dot and the screen direction it moves in most when its first value changes
+  dotInfo(i) {
+    const { h } = dots[i], v = formVals(), ps = h.k.map(k => formSpec().params.find(p => p.k === k)), p = ps[0], old = v[p.k];
+    const at = x => { v[p.k] = x; poseForm(v, h.ph); const r = toScreen(h.at === 'pulley' ? V3(0, v.pulley, 8.4) : dotPos(h)); v[p.k] = old; return r; };
+    const d = 0.05 * (p.max - p.min) * (old > (p.min + p.max) / 2 ? -1 : 1), a = at(old), b = at(old + d), n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { dir: [(b[0] - a[0]) / n, (b[1] - a[1]) / n], params: ps.map(q => ({ k: q.k, v: v[q.k], min: q.min, max: q.max })) };
+  },
+  setForm(v) { Object.assign(formVals(), v); form.res = analyseForm(formVals()); renderFormResults(); refresh(); },
 });
 
 // ======================= toolbar =======================
@@ -4116,6 +4573,9 @@ function resize() {
   camera.aspect = w / h;
   // pull the camera back on narrow/short screens so the whole body fits
   camera.fov = w / h < 0.8 ? 42 : 32;
+  // form card open: the picture is centred in the free part next to it
+  const card = cardWidth();
+  if (card) camera.setViewOffset(w, h, -card / 2, 0, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(viewer);

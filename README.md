@@ -15,6 +15,7 @@ Built as a single static page: Three.js for the 3D view, plain JavaScript, no bu
 - Click a muscle to list every exercise that trains it (primary first, then secondary)
 - Click an exercise to highlight its primary muscles (red) and secondary muscles (orange)
 - Exercises with a motion are acted out by the 3D body when selected, slowly and in a loop, with the trained muscles highlighted and the equipment drawn (bench, barbell, dumbbells, cable machines, door frame, couch): All 94 exercises: strength, core, cardio (walking, running, cycling, hiking) and the mobility stretches. `python tools/motion_shots.py [out_dir] [names...]` saves start and end pose screenshots of every animated exercise for review (uses the `mmTest` hook in `index.html`). Spinning and zooming keep the animation going; tapping the body only shows the muscle's info. The model has no skeleton, so one is built from the bones on first use (joint centres from the humerus, radius, femur, vertebrae, clavicles etc., skin weights from vertex positions): pelvis, lower and upper back, head, a shoulder girdle per side (clavicle + shoulder blade, which follows the arm and can shrug, depress, protract and retract), arms with forearm twist and fingers, and legs. Arms and legs are placed with two-bone IK. Motions are defined in `MOTIONS` in `index.html`.
+- **Adjust form** (12 exercises): select an exercise and press "✥ Adjust form". Drag the yellow dots on the body or use the sliders (grip width, bench angle, foot distance, lean...) while the exercise keeps moving, and see how the load per muscle, the muscle length and the joint load change compared with the standard form. It never changes your schedule. See [How form changes are calculated](#how-form-changes-are-calculated).
 - The ▶ button opens a YouTube search for short form videos of that exercise
 - Each exercise in the list shows a drawing of the position. Hover the exercise to alternate between the start and end frames; selecting it shows both side by side. Exercises without a drawing show a small front + back body with the trained muscles highlighted instead.
 - Outlines mark where one muscle ends and the next begins: strong lines between muscle groups, faint lines between parts of the same muscle
@@ -76,11 +77,27 @@ The config values are public identifiers, not secrets. Access is controlled by t
 
 - `index.html`: UI, 3D scene, interaction (Three.js) and the optional cloud sync (Firebase)
 - `data.js`: gym muscle groups and exercises. Each muscle group lists regex patterns that match anatomical mesh names in the model.
+- `form.js`: the form calculation: muscle tables, joint loads, and the adjustable exercises with their sliders and dots (`EX`)
+- `tools/form_check.py`: tests the calculation at the ends of every slider and against the direction of published findings (`-v [names]` prints the numbers)
+- `tools/form_ui_check.py`: drags every dot, and checks reset, close, the schedule and the phone layout (`[out_dir] [part/parts]`)
 - `img/poses/`: exercise position drawings (`<id>-relaxation.svg` = start, `<id>-tension.svg` = end). They're mapped to exercises in `window.POSES` in `data.js`. Numeric ids are everkinetic drawings; `c-*` files are drawn by `tools/draw_poses.py`.
 - `tools/draw_poses.py`: generates simple line-art drawings (side or front view, start and end frame) for exercises without an everkinetic drawing. To add one, add a pose pair to `EXERCISES` in the script, run it, and map the exercise in `window.POSES`.
 - `model.js`: the 3D model, a Draco-compressed GLB stored as base64 so it loads from `file://`. It is generated, so don't edit it.
 - `tools/export_muscles.py`: Blender script that extracts muscles, tendons and bones from Z-Anatomy and exports a simplified GLB
 - `tools/build_model.py`: wraps the GLB into `model.js`
+
+## How form changes are calculated
+
+For each moment of the rep, the app takes the pose of the 3D body, works out the turning force the weight and body parts put on each joint, and shares it between the muscles that can resist it so that the total effort is as low as possible. The result is averaged over the rep. Stretches show muscle length only.
+
+It is a simplified estimate, good for "more or less than standard form", not for exact percentages, and not medical advice:
+
+- Slow, steady movement is assumed: no momentum, no fatigue, and no co-contraction beyond what balances the joints.
+- The split between shoulder muscles is the least reliable part. Front delts look too high in the incline press, and side delts too high in the pulldown and face pull.
+- Some muscle strengths and leverages (shoulder, trunk) are estimates. Very large changes (e.g. -100%) come from the least-effort assumption.
+- `tools/form_check.py` compares 13 directions of change with published findings. They were also used to correct the model, so they are not independent proof. One known mismatch is not among them: the model keeps raising the upper chest as the bench gets flatter, while the bench study found its peak at 30°.
+
+Studies: [bench angle](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7579505/), [press grip width](https://pmc.ncbi.nlm.nih.gov/articles/PMC5504579), [pulldown grip](https://pubmed.ncbi.nlm.nih.gov/20543740/), [leg extension lean](https://pubmed.ncbi.nlm.nih.gov/39699974/), [glute bridge foot position](https://pmc.ncbi.nlm.nih.gov/articles/PMC5534144).
 
 ## Rebuilding the model
 
