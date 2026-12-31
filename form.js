@@ -238,19 +238,52 @@
   }
 
   // ---------- the exercises ----------
-  // params: what can be adjusted. def = the app's standard form. show(v) = text next to the slider, lo / hi = what
-  // the ends mean. gear: the equipment depends on it (it is rebuilt).
+  // params: what can be adjusted. def = the app's standard form. lo / hi = what the ends of the slider mean.
+  // gear: the equipment depends on it (it is rebuilt). guide: shoulder lines are drawn while it changes.
   // handles: dots on the body. at = joint, side 0 = left / 1 = right, ph = moment of the rep to look at while dragging
   // forces(f, out, v): one moment of the rep. alt: left and right take turns
-  const cm = v => `${Math.round(v * 10)} cm`, deg = v => `${Math.round(v * 180 / Math.PI)}°`;
-  const diff = (v, d, a, b) => Math.abs(v - d) < 0.05 ? 'Standard' : `${Math.round(Math.abs(v - d) * 10)} cm ${v > d ? b : a}`;
+  // show(m, v) = [what the slider is set to, optional second line]. everything is read from the posed body and given
+  // relative to it (shoulder widths, hand widths, foot lengths, landmarks, angles), so it fits a person of any size.
+  // m: f = the joints at the moment that shows this setting, pose(ph) = another moment, b = sizes of the model's body
+  // (see formTexts in index.html). ph: the moment to measure, if it is not the one of the dot
+  const deg = a => Math.round(a * 180 / Math.PI), d180 = a => `${deg(a)}°`;
+  const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b)))));
+  const both = (f, k) => mix(f.joints[0][k], f.joints[1][k], 0.5);
+  // quarters: 0.5 -> ½, 1.25 -> 1¼
+  const quarters = x => { const q = Math.round(Math.abs(x) * 4), n = Math.floor(q / 4); return (n || !q ? n : '') + ['', '¼', '½', '¾'][q % 4]; };
+  const count = (x, one) => `${quarters(x)} ${one}${Math.round(Math.abs(x) * 4) > 4 ? 's' : ''}`;
+  // distance between the middles of the hands (not of what they hold: a rope runs through the palms) against the outer edges of the shoulders
+  function apart(m) {
+    const half = len(sub(m.f.at('hand', 0, m.b.knuckles), m.f.at('hand', 1, m.b.knuckles))) / 2, out = (half - m.b.shoulder / 2) / m.b.hand;
+    return [`${(2 * half / m.b.shoulder).toFixed(2)}× shoulder width`,
+      Math.abs(out) < 0.125 ? 'Hand centres in line with the shoulder edges' : `Hand centres ${count(out, 'hand width')} ${out > 0 ? 'outside' : 'inside'} the shoulder`];
+  }
+  // landmarks of the standing body from the hips up
+  const MARKS = [[9.1, 'hips'], [10.6, 'belly button'], [11.6, 'upper belly'], [12.4, 'lower ribs'], [13.1, 'lower chest'], [13.6, 'middle of the chest'],
+    [14.2, 'upper chest'], [14.85, 'collarbones'], [15.75, 'chin'], [16.15, 'mouth'], [16.6, 'nose'], [16.95, 'eyes'], [17.5, 'forehead'], [18, 'top of the head']];
+  const nearest = (y, at) => MARKS.reduce((a, b) => (Math.abs(at(b) - y) < Math.abs(at(a) - y) ? b : a))[1];
+  // which part of the body a point is level with (seen from the side, in the pose), or how far above the head it is
+  function level(m, y) {
+    const h = ([k]) => m.f.at(k > 15.5 ? 'head' : k > 12 ? 'thorax' : 'pelvis', 0, [0, k, k > 15.5 ? 0.6 : 0.8])[1], over = (y - h([18])) / m.b.hand;
+    return over > 0.5 ? `${count(over, 'hand width')} above the head` : `level with the ${nearest(y, h)}`;
+  }
+  // which part of the trunk a point is in front of (along the spine, also when lying down)
+  const touches = (m, p) => nearest(13 + dot(sub(p, m.f.at('thorax', 0, [0, 13, 0])), m.f.dir('thorax', 0, [0, 1, 0])), ([k]) => k);
+  const elbow = (m, j) => `${deg(angle(sub(m.f.joints[j].E, m.f.joints[j].S), m.f.dir('thorax', j, [0, -1, 0])))}° from the body`;
+  const lean = f => { const u = f.dir('pelvis', 0, [0, 1, 0]); return Math.atan2(u[2], u[1]); };   // of the hips and lower back, + = forwards (standing, seated)
+  const leaning = a => Math.abs(deg(a)) < 3 ? 'Upright' : `${d180(Math.abs(a))} ${a > 0 ? 'forwards' : 'back'}`;
+  const kneeBend = (f, j) => { const { H, K, A } = f.joints[j]; return angle(sub(K, H), sub(A, K)); };
+  const bent = a => deg(a) < 15 ? 'Straight' : `Bent ${d180(a)}`;
+  const slope = (a, b) => Math.atan2(b[1] - a[1], Math.hypot(b[0] - a[0], b[2] - a[2]));   // of a limb against the floor
+  const upDown = a => Math.abs(deg(a)) < 3 ? 'Level with the floor' : `${d180(Math.abs(a))} ${a > 0 ? 'above' : 'below'} level`;
+  const cap = s => s[0].toUpperCase() + s.slice(1);
   const EX = {
     'Incline barbell bench press': {
       weight: '40 kg bar', view: 1,
       params: [
-        { k: 'grip', label: 'Grip width', min: 1.8, max: 3.9, def: 2.75, show: v => cm(2 * v), lo: 'Narrow', hi: 'Wide' },
-        { k: 'flare', label: 'Elbows', min: 0.8, max: 1.42, def: 1.212, angle: 'elbow', lo: 'Tucked, bar lower', hi: 'Flared, bar higher' },
-        { k: 'bench', label: 'Bench angle', min: 0.17, max: 1.05, def: 0.6, show: deg, lo: 'Flat', hi: 'Upright', gear: true },
+        { k: 'grip', label: 'Grip width', min: 1.8, max: 3.9, def: 2.75, guide: true, show: apart, lo: 'Narrow', hi: 'Wide' },
+        { k: 'flare', label: 'Elbows', min: 0.8, max: 1.42, def: 1.212, show: m => [elbow(m, 1), `Bar comes down to the ${touches(m, both(m.f, 'G'))}`], lo: 'Tucked, bar lower', hi: 'Flared, bar higher' },
+        { k: 'bench', label: 'Bench angle', min: 0.17, max: 1.05, def: 0.6, show: m => [`${d180(Math.asin(m.f.dir('pelvis', 0, [0, 1, 0])[1]))} from flat`], lo: 'Flat', hi: 'Upright', gear: true },
       ],
       handles: [{ at: 'hand', side: 1, ph: 0.5, k: ['grip'] }, { at: 'elbow', side: 1, ph: 0.5, k: ['flare'] }, { at: 'head', side: 0, ph: 0.25, k: ['bench'] }],
       forces(f, out) {
@@ -260,9 +293,9 @@
     'Lat pulldown': {
       weight: '45 kg',
       params: [
-        { k: 'grip', label: 'Grip width', min: 2.0, max: 4.6, def: 3.2, show: v => cm(2 * v), lo: 'Narrow', hi: 'Wide' },
-        { k: 'depth', label: 'Pull depth', min: 0, max: 3, def: 0, show: v => v < 0.05 ? 'Full (upper chest)' : `Stops ${cm(v)} higher`, lo: 'Full', hi: 'Short' },
-        { k: 'lean', label: 'Lean back', min: -0.05, max: 0.6, def: 0.12, show: v => deg(v + 0.12), lo: 'Upright', hi: 'Leaning back' },
+        { k: 'grip', label: 'Grip width', min: 2.0, max: 4.6, def: 3.2, guide: true, show: apart, lo: 'Narrow', hi: 'Wide' },
+        { k: 'depth', label: 'Pull depth', min: 0, max: 3, def: 0, show: m => [`Bar ${level(m, both(m.f, 'G')[1])}`], lo: 'Full', hi: 'Short' },
+        { k: 'lean', label: 'Lean back', min: -0.05, max: 0.6, def: 0.12, show: m => [leaning(lean(m.f))], lo: 'Upright', hi: 'Leaning back' },
         { k: 'palm', label: 'Palms', options: ['Facing away', 'Facing you'], def: 0 },
       ],
       handles: [{ at: 'hand', side: 0, ph: 0.5, k: ['grip', 'depth'] }, { at: 'head', side: 0, ph: 0.5, k: ['lean'] }],
@@ -275,9 +308,9 @@
     'Seated cable row': {
       weight: '45 kg',
       params: [
-        { k: 'pull', label: 'Elbows', min: -0.4, max: 2.2, def: 0, angle: 'elbow', lo: 'Close, pull to belly', hi: 'Out, pull to chest' },
-        { k: 'grip', label: 'Grip width', min: 0.3, max: 3.2, def: 0.3, show: v => cm(2 * v), lo: 'V-handle', hi: 'Wide bar', gear: true },
-        { k: 'sway', label: 'Body swing', min: 0, max: 0.5, def: 0.25, show: v => deg(v + 0.08 + 0.6 * Math.max(0, v - 0.25)), lo: 'Still', hi: 'Big swing' },
+        { k: 'pull', label: 'Elbows', min: -0.4, max: 2.2, def: 0, show: m => [elbow(m, 0), `Handle to the ${touches(m, both(m.f, 'G'))}`], lo: 'Close, pull to belly', hi: 'Out, pull to chest' },
+        { k: 'grip', label: 'Grip width', min: 0.3, max: 3.2, def: 0.3, guide: true, show: (m, v) => v < 0.5 ? ['V-handle, hands together'] : apart(m), lo: 'V-handle', hi: 'Wide bar', gear: true },
+        { k: 'sway', label: 'Body swing', min: 0, max: 0.5, def: 0.25, show: m => { const a = lean(m.pose(0)), b = lean(m.pose(0.5)); return [`${d180(Math.abs(a - b))} swing`, `Start: ${leaning(a).toLowerCase()}, end: ${leaning(b).toLowerCase()}`]; }, lo: 'Still', hi: 'Big swing' },
       ],
       handles: [{ at: 'hand', side: 0, ph: 0.5, k: ['grip', 'pull'] }, { at: 'elbow', side: 0, ph: 0.5, k: ['pull'] }, { at: 'head', side: 0, ph: 0.02, k: ['sway'] }],
       forces(f, out) {
@@ -289,10 +322,10 @@
     'Face pull': {
       weight: '20 kg',
       params: [
-        { k: 'pulley', label: 'Pulley height', min: 9.5, max: 19.5, def: 16.3, show: v => cm(v), lo: 'Chest', hi: 'Above head', gear: true },
-        { k: 'elbow', label: 'Elbow height', min: -1.2, max: 0.7, def: -0.2, angle: 'elbow', lo: 'Low', hi: 'High' },
-        { k: 'end', label: 'Pull to', min: -0.6, max: 2.2, def: 1.2, show: v => v < 0.1 ? 'Chest' : v < 1 ? 'Neck' : 'Face', lo: 'Chest', hi: 'Forehead' },
-        { k: 'apart', label: 'Hands apart', min: 1.0, max: 2.5, def: 2.1, show: v => cm(2 * v), lo: 'Together', hi: 'Rope pulled apart' },
+        { k: 'pulley', label: 'Pulley height', min: 9.5, max: 19.5, def: 16.3, show: (m, v) => [cap(level(m, v))], lo: 'Hips', hi: 'Above head', gear: true },
+        { k: 'elbow', label: 'Elbow height', min: -1.2, max: 0.7, def: -0.2, show: m => { const { S, E } = m.f.joints[0], a = slope(S, E); return [elbow(m, 0), Math.abs(deg(a)) < 10 ? 'Elbows level with the shoulders' : `Elbows ${a > 0 ? 'above' : 'below'} the shoulders`]; }, lo: 'Low', hi: 'High' },
+        { k: 'end', label: 'Pull to', min: -0.6, max: 2.2, def: 1.2, show: m => [`Hands ${level(m, both(m.f, 'G')[1])}`], lo: 'Chest', hi: 'Nose' },
+        { k: 'apart', label: 'Hands apart', min: 1.0, max: 2.5, def: 2.1, guide: true, show: apart, lo: 'Together', hi: 'Rope pulled apart' },
       ],
       handles: [{ at: 'pulley', side: 0, ph: 0.5, k: ['pulley'] }, { at: 'elbow', side: 0, ph: 0.5, k: ['elbow'] }, { at: 'hand', side: 0, ph: 0.5, k: ['end', 'apart'] }],
       forces(f, out, v) {
@@ -305,9 +338,9 @@
     'Lying leg curl': {
       weight: '30 kg',
       params: [
-        { k: 'hip', label: 'Hip bend (bent bench)', min: 0, max: 0.6, def: 0, show: deg, lo: 'Flat bench', hi: 'Bent bench', gear: true },
-        { k: 'depth', label: 'Curl height', min: 1.0, max: 2.2, def: 1.85, show: deg, lo: 'Short', hi: 'To the glutes' },
-        { k: 'ankle', label: 'Feet', min: -0.35, max: 0.7, def: 0.3, show: v => v < 0 ? 'Toes pulled up' : v < 0.45 ? 'Relaxed' : 'Toes pointed', lo: 'Toes up', hi: 'Pointed' },
+        { k: 'hip', label: 'Hip bend (bent bench)', min: 0, max: 0.6, def: 0, show: (m, v) => [deg(v) < 2 ? 'Flat' : d180(v)], lo: 'Flat bench', hi: 'Bent bench', gear: true },
+        { k: 'depth', label: 'Curl height', min: 1.0, max: 2.2, def: 1.85, show: m => [`Knees bent ${d180(kneeBend(m.f, 1))}`], lo: 'Short', hi: 'To the glutes' },
+        { k: 'ankle', label: 'Feet', min: -0.35, max: 0.7, def: 0.3, show: (m, v) => [v < 0 ? 'Toes pulled up' : v < 0.45 ? 'Relaxed' : 'Toes pointed'], lo: 'Toes up', hi: 'Pointed' },
       ],
       handles: [{ at: 'head', side: 0, ph: 0.25, k: ['hip'] }, { at: 'foot', side: 1, ph: 0.5, k: ['depth'] }, { at: 'toe', side: 1, ph: 0.25, k: ['ankle'] }],
       forces(f, out) {
@@ -317,9 +350,9 @@
     'Leg extension': {
       weight: '40 kg',
       params: [
-        { k: 'lean', label: 'Lean back', min: 0, max: 0.75, def: 0, show: deg, lo: 'Upright', hi: 'Leaning back', gear: true },
-        { k: 'start', label: 'Knee bend at the start', min: 1.0, max: 2.0, def: 1.55, show: deg, lo: 'Short', hi: 'Deep' },
-        { k: 'end', label: 'Knee bend at the top', min: 0.05, max: 0.8, def: 0.08, show: deg, lo: 'Straight', hi: 'Stops early' },
+        { k: 'lean', label: 'Lean back', min: 0, max: 0.75, def: 0, show: m => [leaning(lean(m.f))], lo: 'Upright', hi: 'Leaning back', gear: true },
+        { k: 'start', label: 'Knee bend at the start', min: 1.0, max: 2.0, def: 1.55, ph: 0, show: m => [d180(kneeBend(m.f, 0))], lo: 'Short', hi: 'Deep' },
+        { k: 'end', label: 'Knee bend at the top', min: 0.05, max: 0.8, def: 0.08, ph: 0.5, show: m => [bent(kneeBend(m.f, 0))], lo: 'Straight', hi: 'Stops early' },
       ],
       handles: [{ at: 'head', side: 0, ph: 0.25, k: ['lean'] }, { at: 'foot', side: 0, ph: 0.5, k: ['end'] }, { at: 'foot', side: 0, ph: 0, k: ['start'] }],
       forces(f, out) {
@@ -329,8 +362,16 @@
     'Glute bridge': {
       weight: 'Body weight',
       params: [
-        { k: 'feet', label: 'Feet from hips', min: 3.6, max: 6.8, def: 5.2, show: cm, lo: 'Close', hi: 'Far' },
-        { k: 'top', label: 'Hip height', min: 0.2, max: 0.5, def: 0.42, show: v => v < 0.33 ? 'Low' : v < 0.46 ? 'Straight line' : 'Arching up', lo: 'Low', hi: 'High' },
+        { k: 'feet', label: 'Feet from hips', min: 3.6, max: 6.8, def: 5.2, show: m => {
+          // gap between the heels and the glutes while the hips are down
+          const f = m.pose(0), gap = f.at('foot', 1, [0.8, 0.1, m.b.heelZ])[0] - f.at('pelvis', 1, [0.8, m.b.seat, 0])[0];
+          return [`Heels ${count(gap / m.b.foot, 'foot length')} from the glutes`, `Knees bent ${d180(kneeBend(m.f, 1))} at the top`];
+        }, lo: 'Close', hi: 'Far' },
+        { k: 'top', label: 'Hip height', min: 0.2, max: 0.5, def: 0.32, show: m => {
+          // hips against the straight line from shoulder to knee
+          const { S, H, K } = m.f.joints[1], a = slope(S, H) - slope(H, K);
+          return [Math.abs(deg(a)) < 6 ? 'Straight from shoulders to knees' : `Hips ${d180(Math.abs(a))} ${a > 0 ? 'above' : 'below'} the straight line`];
+        }, lo: 'Low', hi: 'High' },
       ],
       handles: [{ at: 'foot', side: 1, ph: 0.5, k: ['feet'] }, { at: 'hip', side: 1, ph: 0.5, k: ['top'] }],
       forces(f, out, v, u) {
@@ -346,9 +387,9 @@
     'Dead bug': {
       weight: 'Body weight', alt: true,
       params: [
-        { k: 'leg', label: 'Leg reach', min: 0.12, max: 1.3, def: 0.25, floor: true, lo: 'Low', hi: 'High' },
-        { k: 'knee', label: 'Knee at the reach', min: 0.05, max: 1.57, def: 0.1, show: v => v < 0.25 ? 'Straight' : `${deg(v)} bent`, lo: 'Straight', hi: 'Bent' },
-        { k: 'arm', label: 'Arm reach', min: 0, max: 1.5, def: 1.35, show: deg, lo: 'Arms stay up', hi: 'Overhead' },
+        { k: 'leg', label: 'Leg reach', min: 0.12, max: 1.3, def: 0.25, show: m => { const { H, K, A } = m.f.joints[1], up = (A[1] - m.b.heel) / m.b.hand; return [up < 0.2 ? 'Heel just above the floor' : `Heel ${count(up, 'hand width')} up`, `Thigh ${upDown(slope(H, K)).toLowerCase()}`]; }, lo: 'Low', hi: 'High' },
+        { k: 'knee', label: 'Knee at the reach', min: 0.05, max: 1.57, def: 0.1, show: m => [bent(kneeBend(m.f, 1))], lo: 'Straight', hi: 'Bent' },
+        { k: 'arm', label: 'Arm reach', min: 0, max: 1.5, def: 1.35, show: m => { const { S, W } = m.f.joints[0], a = angle(sub(W, S), [0, 1, 0]); return [deg(a) < 5 ? 'Pointing at the ceiling' : `${d180(a)} back from the ceiling`]; }, lo: 'Arms stay up', hi: 'Overhead' },
       ],
       handles: [{ at: 'foot', side: 1, ph: 0.25, k: ['leg', 'knee'] }, { at: 'hand', side: 0, ph: 0.25, k: ['arm'] }],
       forces(f, out) {
@@ -366,9 +407,9 @@
     'Bird dog': {
       weight: 'Body weight', alt: true,
       params: [
-        { k: 'leg', label: 'Leg height', min: -2.2, max: 1.4, def: 0.1, show: v => diff(v, 0.1, 'lower', 'higher'), lo: 'Low', hi: 'High' },
-        { k: 'arm', label: 'Arm height', min: -2.5, max: 1.4, def: 0.15, show: v => diff(v, 0.15, 'lower', 'higher'), lo: 'Low', hi: 'High' },
-        { k: 'reach', label: 'Leg reach', min: 0.6, max: 1, def: 1, show: v => v > 0.97 ? 'Straight leg' : 'Knee bent', lo: 'Knee bent', hi: 'Straight' },
+        { k: 'leg', label: 'Leg height', min: -2.2, max: 1.4, def: 0.1, show: m => [upDown(slope(m.f.joints[1].H, m.f.joints[1].A))], lo: 'Low', hi: 'High' },
+        { k: 'arm', label: 'Arm height', min: -2.5, max: 1.4, def: 0.15, show: m => [upDown(slope(m.f.joints[0].S, m.f.joints[0].W))], lo: 'Low', hi: 'High' },
+        { k: 'reach', label: 'Leg reach', min: 0.6, max: 1, def: 1, show: m => [bent(kneeBend(m.f, 1))], lo: 'Knee bent', hi: 'Straight' },
       ],
       handles: [{ at: 'foot', side: 1, ph: 0.25, k: ['reach', 'leg'] }, { at: 'hand', side: 0, ph: 0.25, k: ['arm'] }],
       forces(f, out, v, u, e) {
@@ -387,8 +428,8 @@
     'Side plank': {
       weight: 'Body weight',
       params: [
-        { k: 'elbow', label: 'Elbow position', min: 0, max: 1.6, def: 0, show: v => v < 0.05 ? 'Under the shoulder' : `${cm(v)} further out`, lo: 'Under shoulder', hi: 'Further out' },
-        { k: 'lift', label: 'Top leg', min: -0.09, max: 0.6, def: -0.09, show: v => v < 0 ? 'Resting' : `Lifted ${deg(v)}`, lo: 'Resting', hi: 'Lifted' },
+        { k: 'elbow', label: 'Elbow position', min: 0, max: 1.6, def: 0, show: m => { const { S, E } = m.f.joints[1], out = S[0] - E[0]; return out < 0.125 * m.b.hand ? ['Under the shoulder'] : [`${count(out / m.b.hand, 'hand width')} past the shoulder`, `Upper arm tilted ${d180(angle(sub(S, E), [0, 1, 0]))}`]; }, lo: 'Under shoulder', hi: 'Further out' },
+        { k: 'lift', label: 'Top leg', min: -0.09, max: 0.6, def: -0.09, show: (m, v) => [v < -0.05 ? 'Resting on the lower leg' : `Lifted ${d180(v + 0.09)}`], lo: 'Resting', hi: 'Lifted' },
       ],
       handles: [{ at: 'elbow', side: 1, ph: 0.25, k: ['elbow'] }, { at: 'foot', side: 0, ph: 0.25, k: ['lift'] }],
       forces(f, out, v) {
@@ -405,8 +446,8 @@
     'Doorway chest stretch': {
       stretch: true,
       params: [
-        { k: 'arm', label: 'Hand height', min: 13.2, max: 20, def: 17.3, show: cm, lo: 'Low', hi: 'High' },
-        { k: 'step', label: 'Lean through the door', min: 0, max: 1.5, def: 0.8, show: cm, lo: 'Little', hi: 'Far' },
+        { k: 'arm', label: 'Hand height', min: 13.2, max: 20, def: 17.3, show: m => [`Hands ${level(m, m.f.joints[0].G[1])}`, `Upper arms ${elbow(m, 0)}`], lo: 'Low', hi: 'High' },
+        { k: 'step', label: 'Lean through the door', min: 0, max: 1.5, def: 0.8, show: m => { const z = (both(m.f, 'H')[2] - 0.35) / m.b.foot; return [Math.abs(z) < 0.125 ? 'Hips level with the door frame' : `Hips ${count(z, 'foot length')} ${z > 0 ? 'past' : 'behind'} the door frame`]; }, lo: 'Little', hi: 'Far' },
       ],
       handles: [{ at: 'hand', side: 0, ph: 0.5, k: ['arm'] }, { at: 'hip', side: 0, ph: 0.5, k: ['step'] }],
       forces(f, out) { for (const j of [0, 1]) solveArm(f, j, [], { girdle: false }, out); },
@@ -414,8 +455,8 @@
     'Couch stretch': {
       stretch: true, side: 1,
       params: [
-        { k: 'hip', label: 'Hips forwards', min: 0, max: 1.3, def: 0.55, show: cm, lo: 'Back', hi: 'Forwards' },
-        { k: 'torso', label: 'Upper body', min: -0.3, max: 0.5, def: -0.1, show: v => v < -0.18 ? 'Leaning back' : v < 0.08 ? 'Upright' : 'Leaning forwards', lo: 'Leaning back', hi: 'Leaning forwards' },
+        { k: 'hip', label: 'Hips forwards', min: 0, max: 1.3, def: 0.55, show: m => { const { H, K } = m.f.joints[1], a = Math.atan2(H[2] - K[2], H[1] - K[1]); return [Math.abs(deg(a)) < 3 ? 'Hips straight above the back knee' : `Hips ${d180(Math.abs(a))} ${a > 0 ? 'in front of' : 'behind'} the back knee`]; }, lo: 'Back', hi: 'Forwards' },
+        { k: 'torso', label: 'Upper body', min: -0.3, max: 0.5, def: -0.1, show: m => [leaning(lean(m.f))], lo: 'Leaning back', hi: 'Leaning forwards' },
       ],
       handles: [{ at: 'hip', side: 1, ph: 0.5, k: ['hip'] }, { at: 'head', side: 0, ph: 0.5, k: ['torso'] }],
       forces(f, out) { solveLeg(f, 1, [], {}, out); },

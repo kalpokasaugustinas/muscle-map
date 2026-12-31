@@ -1,10 +1,14 @@
 # checks the "adjust form" estimate (form.js): no broken numbers over every slider range, limbs stay attached to
 # where the pose wants them, and the direction of change agrees with what studies found.
-# usage: python tools/form_check.py [-v]      (-v also prints the tables, -v pulldown row = only these exercises)
+# usage: python tools/form_check.py [1/2 | 2/2] [-v]      (1/2 = numbers and smoothness, 2/2 = texts and studies, run both
+# at the same time to save time. -v also prints the tables, -v pulldown row = only these exercises)
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+one, two = ('2/2' not in sys.argv, '1/2' not in sys.argv)
+sys.argv = [a for a in sys.argv if a not in ('1/2', '2/2')]
 root = Path(__file__).resolve().parent.parent
 # exercise, changed values, muscle, expected direction (+1 more, -1 less, 0 = within 15 %), source
 STUDIES = [
@@ -47,7 +51,9 @@ with sync_playwright() as p:
     page.goto((root / 'index.html').as_uri(), wait_until='domcontentloaded', timeout=60000)
     page.wait_for_function('window.mmTest && !document.getElementById("loading")', timeout=60000)
     bad = 0
-    for spec in page.evaluate('mmTest.formSpecs()'):
+    # half of the shoulder width of the visible body, before anything moves
+    skin = max(b[2] for b in page.evaluate("mmTest.names('deltoid muscle')"))
+    for spec in page.evaluate('mmTest.formSpecs()') if one else []:
         name = spec['name']
         # every value at both ends, alone and all together
         tries = [{}] + [{q['k']: q[e]} for q in spec['params'] for e in ('min', 'max')]
@@ -68,8 +74,32 @@ with sync_playwright() as p:
                     l = {k: round((x['res']['long'][k] / a - 1) * 100) for k, a in x['std']['long'].items()}
                     print(f"   {q['k']} {e}: ", {k: a for k, a in d.items() if abs(a) > 4}, 'length', {k: a for k, a in l.items() if abs(a) > 5},
                           'joints', {k: round((x['res']['joints'][k] / max(a, 1) - 1) * 100) for k, a in x['std']['joints'].items()})
-    for name, what, top, at in page.evaluate(SMOOTH):
+    for name, what, top, at in page.evaluate(SMOOTH) if one else []:
         if top > 1.2: bad += 1; print(f'BAD jump {top * 10:.0f} cm', name, what, at)
+    # texts: complete, no absolute sizes, and equal to what the visible (skinned) body shows
+    if not two: STUDIES = []
+    for spec in page.evaluate('mmTest.formSpecs()') if two else []:
+        for q in spec['params']:
+            for x in (q['min'], q['def'], q['max']):
+                for k, t in page.evaluate('([n, v]) => mmTest.formTexts(n, v)', [spec['name'], {q['k']: x}]).items():
+                    if not t[0] or any(re.search(r'NaN|undefined|null|\bcm\b|-\d', s) for s in t): bad += 1; print('BAD text', spec['name'], k, t)
+    body = page.evaluate('mmTest.bodySizes()')
+    if abs(2 * skin / body['shoulder'] - 1) > 0.02: bad += 1; print('BAD shoulder width', skin, body)
+    for name, axis, k, xs in (('Incline barbell bench press', 4, 'grip', (1.8, 2.75, 3.9)), ('Lat pulldown', 0, 'grip', (2.0, 3.2, 4.6)),
+                              ('Seated cable row', 0, 'grip', (1.6, 3.2)), ('Face pull', 0, 'apart', (1.0, 2.1, 2.5))) if two else ():
+        for x in xs:
+            said = float(page.evaluate('([n, v, k]) => { const t = mmTest.formTexts(n, v)[k][0]; mmTest.setForm(v); return t; }', [name, {k: x}, k]).split('×')[0])
+            # middle of the hand bones (index to little finger) of each side in the drawn body
+            mid = [sum(b[axis:axis + 2]) / 2 for b in (page.evaluate('([n, r]) => mmTest.box(n, 0.5, r)', [name, rf'^(second|third|fourth|fifth) metacarpal bone\.{s}$']) for s in 'lr')]
+            seen = abs(mid[0] - mid[1]) / (2 * skin)
+            ok = abs(seen - said) < 0.08; bad += not ok
+            print('ok  ' if ok else 'FAIL', f'{name} {k} {x}: text {said:.2f}, drawn body {seen:.2f} shoulder widths')
+    for name, k, side, ph, xs in (('Lying leg curl', 'depth', 1, 0.5, (1.0, 1.85, 2.2)), ('Leg extension', 'start', 0, 0, (1.0, 1.55, 2.0)), ('Dead bug', 'knee', 1, 0.25, (0.6, 1.57)), ('Bird dog', 'reach', 1, 0.25, (0.6, 0.8))) if two else ():
+        for x in xs:
+            said = int(re.search(r'(\d+)°', page.evaluate('([n, v, k]) => { const t = mmTest.formTexts(n, v)[k][0]; mmTest.setForm(v); return t; }', [name, {k: x}, k]))[1])
+            seen = page.evaluate('([n, ph]) => mmTest.joints(n, ph)', [name, ph])[side]['knee']
+            ok = abs(seen - said) < 2; bad += not ok
+            print('ok  ' if ok else 'FAIL', f'{name} {k} {x}: text {said}°, drawn body {seen}° knee bend')
     for name, v, m, want, why in STUDIES:
         x = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, v])
         a, b = x['std']['load'].get(m, 0), x['res']['load'].get(m, 0)

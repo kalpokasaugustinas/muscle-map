@@ -270,6 +270,7 @@
   .fp-row { margin: 9px 0; }
   .fp-row .top { display: flex; justify-content: space-between; gap: 8px; }
   .fp-row .val { color: var(--secondary); font-variant-numeric: tabular-nums; text-align: right; }
+  .fp-row .cue { color: var(--muted); font-size: 11px; text-align: right; }
   .fp-row input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
   .fp-row .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
   .seg { display: inline-flex; background: var(--chip); border-radius: 7px; padding: 2px; }
@@ -292,9 +293,18 @@
   .fdot.drag { cursor: grabbing; background: #fff; }
   .fdot span {
     position: absolute; left: 22px; top: -5px; padding: 2px 7px; border-radius: 5px; background: rgba(10, 11, 13, 0.85); color: var(--ink);
-    font-size: 11px; white-space: nowrap; pointer-events: none;
+    font-size: 11px; white-space: pre; pointer-events: none;
   }
 
+  /* the model's shoulder width, marked on the bar while a grip changes */
+  .fguide { position: absolute; left: 0; top: 0; height: 0; border-top: 2px dashed #5fd3c6; transform-origin: 0 0; }
+  .mine { font-size: 10px; color: #ffd166; margin-left: 4px; white-space: nowrap; }
+  .myform { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--chip); font-size: 12px; }
+  .myform .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .myform dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .myform dt { color: var(--muted); } .myform dd { margin: 0; text-align: right; }
+  .myform dd small { display: block; color: var(--muted); font-size: 11px; }
+  .seg.dark { background: rgba(0, 0, 0, 0.35); }
   .fdot.left span { left: auto; right: 22px; }
   #form, #dots, .toolbar, .legend { user-select: none; -webkit-user-select: none; }
 
@@ -639,6 +649,7 @@ loader.parse(base64ToBuffer(window.BODY_GLB), '', gltf => {
 
   loaded = true;
   if (form.later) setFormOpen(true);   // "adjust form" was pressed while loading
+  else if (state.exercise && savedForm(state.exercise.name)) renderPanel();   // its measures are read from the model
   document.getElementById('loading').remove();
   refresh();
   requestThumbs();
@@ -1016,10 +1027,17 @@ const MOTIONS = {
 for (const [name, def] of Object.entries(MOTIONS)) def.name = name;
 // adjusted form ("Adjust form" panel, see form.js): the pose and equipment functions read fp(key, standard value).
 // fv = the values of the exercise being posed right now, null = standard form
-const form = { on: false, vals: {}, suspend: false, compare: false, hold: null, paused: false, mode: 'load', res: null, std: null };
+// probe: values of a pose that is only measured. standard: show the standard form although there is a saved one
+const form = { on: false, vals: {}, probe: null, standard: false, suspend: false, compare: false, active: null, texts: {}, hold: null, paused: false, mode: 'load', res: null, std: null };
 let fv = null;
 const fp = (k, d) => (fv && k in fv ? fv[k] : d);
-const formFor = def => (form.on && !form.suspend && !form.compare && state.exercise && state.exercise.name === def.name && form.vals[def.name]) || null;
+// which form an exercise is shown in: the one being adjusted, else the person's saved one, else null = standard
+function formFor(def) {
+  if (form.suspend || !state.exercise || state.exercise.name !== def.name) return null;
+  if (form.probe) return form.probe;
+  if (form.on) return form.compare ? null : form.vals[def.name] || null;
+  return form.standard ? null : savedForm(def.name);
+}
 // a motion's pose plus its adj(u, ph): extra shoulder girdle / spine / head movement on top of the pose
 function motionPose(def, u, ph) {
   fv = formFor(def);
@@ -1341,9 +1359,14 @@ function buildRig() {
   if (headMesh) bodyModel.attach(headMesh);
   bodyModel.matrixAutoUpdate = false;
 
-  const L = sides[0];
+  // sizes that the adjust form texts are given in: shoulder width (outer edges, as seen in a mirror), hand width across
+  // the knuckles and foot length (bones + skin), ankle to the back of the heel, lower edge of the glutes
+  const L = sides[0], across = pointsOf(/^(Second|Third|Fourth|Fifth) metacarpal bone\.l$/i).map(q => q.dot(L.latH)), SKIN = 0.1;
+  const glute = pointsOf(/^gluteus maximus muscle\.l$/i).filter(q => q.z < -0.7), heelZ = Math.min(...pointsOf(/^calcaneus\.l$/i).map(q => q.z));
+  const body = { shoulder: 2 * Math.max(...pointsOf(/deltoid muscle\.l$/i).map(q => q.x)), hand: Math.max(...across) - Math.min(...across) + SKIN,
+    knuckles: arr(L.K), foot: toeZ - heelZ + 2 * SKIN, heel: L.A.z - heelZ + SKIN, heelZ: heelZ - SKIN, seat: Math.min(...glute.map(q => q.y)) };
   return {
-    sides, bones, skeleton, pivot, tendonMat: tendonMatSk, zBack, chestZAt, yChest, toeZ,
+    body, sides, bones, skeleton, pivot, tendonMat: tendonMatSk, zBack, chestZAt, yChest, toeZ,
     reach: L.L1 + L.L2,                           // shoulder to wrist, arm straight
     gripReach: L.L1 + L.L2 + L.G0.distanceTo(L.W),
     modelRest: bodyModel.matrix.clone(), posed: false,
@@ -1675,13 +1698,13 @@ function birdDogPose(u, ph) {
     root,
     arms: rig.sides.map((s, j) => {
       const e = j === 0 ? a : b, S = toW(root, s.S);
-      const down = V3(S.x, 0.1, S.z + s.sg * 0.15), out = S.clone().add(V3(-0.97 * rig.reach - 0.5, fp('arm', 0.15), 0));
+      const down = V3(S.x, 0.1, S.z + s.sg * 0.15), out = S.clone().add(V3(-0.995 * rig.reach - 1.3, fp('arm', 0.15), 0));
       return armTo(vlerp(down, out, e).add(V3(0, Math.sin(Math.PI * e) * 1.2, 0)), vlerp(V3(1, 0, 0), V3(0, -1, 0), e).normalize(),
         vlerp(V3(0, -1, 0), V3(0, 0, -s.sg), e).normalize(), { point: 'palm', fingers: V3(-1, 0, 0), curl: e > 0.5 ? RELAX : FLAT });
     }),
     legs: rig.sides.map((s, j) => {
       const e = j === 1 ? a : b, H = toW(root, s.H);
-      const kneel = V3(H.x + s.ls * 0.98, 0.45, H.z), out = H.clone().add(V3(0.97 * (s.lt + s.ls) * fp('reach', 1), fp('leg', 0.1), 0));
+      const kneel = V3(H.x + s.ls * 0.98, 0.45, H.z), out = H.clone().add(V3(0.995 * (s.lt + s.ls) * fp('reach', 1), fp('leg', 0.1), 0));
       return { to: vlerp(kneel, out, e).add(V3(0, Math.sin(Math.PI * e) * 1.5, 0)), pole: V3(0, -1, 0),
         toe: vlerp(V3(1, 0, 0), V3(0, -1, 0), e).normalize(), down: vlerp(V3(0, 1, 0), V3(1, 0, 0), e).normalize() };
     }),
@@ -1829,7 +1852,7 @@ function backSquatPose(u) {
 function gluteBridgePose(u) {
   const L = rig.sides[0], pivot = V3(0, L.S.y - 1.2, rig.zBack);
   const rootFor = a => rootAt(headUp(ON_BACK, -a), pivot, V3(0, 0.2, 0));
-  const rest = rootFor(0), root = rootFor(lerp(0, fp('top', 0.42), u));
+  const rest = rootFor(0), root = rootFor(lerp(0, fp('top', 0.32), u));
   return {
     root,
     arms: rig.sides.map(s => {
@@ -3571,7 +3594,7 @@ function selectMuscle(id) {
 }
 function selectExercise(ex) {
   state.exercise = state.exercise === ex ? null : ex;
-  state.muscle = null;
+  state.muscle = null; form.standard = false;
   // the form lab follows the selection while it can be adjusted
   if (form.on) setFormOpen(!!state.exercise && !!FORM.EX[state.exercise.name]);
   // turn the model to the side where the primary muscles mostly are (front z > 0, back z < 0)
@@ -3602,7 +3625,7 @@ function exItem(ex, badge) {
       ? `<span class="thumb pose"><img src="img/poses/${ex.pose}-relaxation.svg" alt="" loading="lazy"><img class="end" src="img/poses/${ex.pose}-tension.svg" alt="" loading="lazy"></span>`
       // no drawing available: small body with the trained muscles highlighted
       : `<img class="thumb" data-thumb="${esc(ex.name)}" alt="" ${thumbCache.has(ex.name) ? `src="${thumbCache.get(ex.name)}"` : ''}>`}
-    <div class="n">${ex.name}${ex.caution ? `<span class="warn" title="Back caution: ${esc(ex.caution)}">⚠</span>` : ''}${b}</div>
+    <div class="n">${ex.name}${ex.caution ? `<span class="warn" title="Back caution: ${esc(ex.caution)}">⚠</span>` : ''}${mineTag(ex.name)}${b}</div>
     <div class="e">${ex.eq}</div>
     <div class="tags">${tagHtml(ex.p)}${tagHtml(ex.s, 's')}</div>
   </div>`;
@@ -3622,7 +3645,7 @@ function renderPanel() {
       <div class="actions" style="align-items:center;margin-top:10px">
         ${FORM.EX[ex.name] ? `<button class="btn" id="form-open" title="Change grip, angles and depth, and see which muscles work more or less">${form.on ? 'Close form lab' : '✥ Adjust form'}</button>` : ''}
         <a class="yt" style="margin-top:0" href="${videoUrl(ex)}" target="_blank" rel="noopener">▶ Watch form video</a>
-      </div>`;
+      </div>${myFormHtml(ex)}`;
   } else if (state.muscle) {
     const m = MUSCLES[state.muscle];
     focusEl.innerHTML = `<button class="close" title="Clear">×</button>
@@ -3661,6 +3684,8 @@ function renderPanel() {
 document.getElementById('panel').addEventListener('click', ev => {
   if (ev.target.closest('a')) return;          // video / credit links just open
   if (ev.target.closest('#form-open')) { setFormOpen(!form.on); return; }
+  const show = ev.target.closest('[data-show]');
+  if (show) { form.standard = show.dataset.show === 'std'; renderPanel(); return; }
   const add = ev.target.closest('[data-add]');
   if (add) { addToWorkout(EXERCISES[+add.dataset.add]); return; }
   const tag = ev.target.closest('[data-muscle]');
@@ -3680,7 +3705,7 @@ listEl.addEventListener('dragstart', ev => {
 
 // ======================= form lab =======================
 // drag the dots on the body or move the sliders to change how the exercise is done; form.js estimates how the work
-// moves between the muscles. nothing here changes the training schedule.
+// moves between the muscles. nothing here changes the sets in the training schedule.
 const formEl = document.getElementById('form'), dotsEl = document.getElementById('dots');
 const FORM_LEGEND = {
   load: [['#ff3b2b', 'Works hardest'], ['#ef8f5f', 'Works a lot'], ['#7d5a4c', 'Works a little']],
@@ -3688,6 +3713,8 @@ const FORM_LEGEND = {
 };
 const formSpec = () => (state.exercise && FORM.EX[state.exercise.name]) || null;
 const formVals = () => form.vals[state.exercise.name];
+const stdForm = spec => Object.fromEntries(spec.params.map(p => [p.k, p.def]));
+const sameForm = (spec, a, b) => spec.params.every(p => Math.abs(a[p.k] - b[p.k]) < 1e-3);
 const arr = v => [v.x, v.y, v.z];
 
 function setFormOpen(on) {
@@ -3696,7 +3723,7 @@ function setFormOpen(on) {
   if (on && !loaded) { form.later = true; return; }   // the model is still loading: opens when it is there
   const zoom = () => new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).radius;
   const def = motionOf(state.exercise), fitted = form.on && def && Math.abs(zoom() - viewDist(def.view)) < 0.5;
-  form.on = on; form.hold = null; form.paused = false; form.compare = false; form.res = form.std = null;
+  form.on = on; form.standard = false; form.hold = form.active = null; form.paused = false; form.compare = false; form.res = form.std = null;
   document.body.classList.toggle('form-open', on);
   formEl.hidden = !on; dotsEl.innerHTML = ''; dots = [];
   resize();
@@ -3708,8 +3735,8 @@ function setFormOpen(on) {
   }
   if (on) {
     if (!rig) rig = buildRig();
-    form.vals[state.exercise.name] ||= Object.fromEntries(spec.params.map(p => [p.k, p.def]));
-    form.std = analyseForm(Object.fromEntries(spec.params.map(p => [p.k, p.def])));
+    form.vals[state.exercise.name] ||= { ...(savedForm(state.exercise.name) || stdForm(spec)) };
+    form.std = analyseForm(stdForm(spec));
     form.res = analyseForm(formVals());
     renderForm(); makeDots();
     if (matchMedia('(max-width: 820px)').matches) scrollTo(0, 0);
@@ -3719,14 +3746,14 @@ function setFormOpen(on) {
 
 // the target pose (rig.R / rig.root) for values v at phase ph of the rep; u = how far into the rep (0..1)
 function poseForm(v, ph) {
-  const def = motionOf(state.exercise), u = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph), keep = form.vals[def.name], cmp = form.compare;
-  form.vals[def.name] = v; form.compare = false;
-  try { solvePose(motionPose(def, u, ph)); } finally { form.vals[def.name] = keep; form.compare = cmp; }
+  const def = motionOf(state.exercise), u = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+  form.probe = v;
+  try { solvePose(motionPose(def, u, ph)); } finally { form.probe = null; }
   return u;
 }
 // what form.js needs to know about the posed skeleton, in plain [x, y, z] arrays
 const SLOT = { pelvis: () => 0, lumbar: () => SPINE1, thorax: () => SPINE2, head: () => HEADB, scap: scapIx, hum: j => boneIx(j, UPPER),
-  thigh: j => boneIx(j, THIGH), shin: j => boneIx(j, SHIN), foot: j => boneIx(j, FOOT) };
+  thigh: j => boneIx(j, THIGH), shin: j => boneIx(j, SHIN), foot: j => boneIx(j, FOOT), hand: j => boneIx(j, HAND) };
 // world position of a point of the standing body (left side coordinates; mirrored for the right) that moves with a bone
 function onBone(i, j, p) {
   const v = V3(j ? -p[0] : p[0], p[1], p[2]).sub(rig.pivot[i]).applyQuaternion(rig.R[i]).add(jointPos(i));
@@ -3748,31 +3775,64 @@ function analyseForm(v) {
   return FORM.analyse(state.exercise.name, v, ph => { const u = poseForm(v, ph); return { f: formFrame(), u, e: alt(ph) }; });
 }
 
-// angle between the upper arm and the side of the body at the moment the elbow dot is dragged
-function elbowAngle(v) {
-  const h = formSpec().handles.find(x => x.at === 'elbow');
-  poseForm(v, h.ph);
-  const f = formFrame(), { S, E } = f.joints[h.side], a = V3(...E).sub(V3(...S)).normalize();
-  return Math.round(a.angleTo(V3(...f.dir('thorax', h.side, [0, -1, 0]))) * 180 / Math.PI);
+// what every setting means on the body: { k: [value, second line] }, measured on the pose itself and relative to the
+// model's own size, so that the text is always what the model shows
+function formTexts(v) {
+  if (!rig) rig = buildRig();
+  const spec = formSpec(), frames = new Map();
+  const pose = ph => { if (!frames.has(ph)) { poseForm(v, ph); frames.set(ph, freezeFrame()); } return frames.get(ph); };
+  return Object.fromEntries(spec.params.filter(p => p.show).map(p => {
+    const h = spec.handles.find(x => x.k.includes(p.k));
+    return [p.k, p.show({ f: pose(p.ph ?? (h ? h.ph : 0.5)), pose, b: rig.body }, v[p.k])];
+  }));
 }
-// height of the foot above the floor (the pose may stop it higher than the slider asks)
-function footHeight(v) {
-  const h = formSpec().handles.find(x => x.at === 'foot');
-  poseForm(v, h.ph);
-  return Math.max(0, Math.round((formFrame().joints[h.side].A[1] - 0.6) * 10));
+// a formFrame that stays valid after the next pose is solved
+function freezeFrame() {
+  const f = formFrame(), R = rig.R.map(q => q.clone()), P = rig.R.map((_, i) => jointPos(i).clone()), q = rig.root.q.clone(), p = rig.root.p.clone();
+  return {
+    joints: f.joints,
+    at: (slot, j, a) => { const i = SLOT[slot](j); return arr(V3(j ? -a[0] : a[0], a[1], a[2]).sub(rig.pivot[i]).applyQuaternion(R[i]).add(P[i]).applyQuaternion(q).add(p)); },
+    dir: (slot, j, d) => arr(V3(j ? -d[0] : d[0], d[1], d[2]).applyQuaternion(R[SLOT[slot](j)]).applyQuaternion(q)),
+  };
 }
-const paramText = p => p.floor ? `Foot ${footHeight(formVals())} cm off the floor` : p.options ? p.options[formVals()[p.k]] : p.angle ? `${elbowAngle(formVals())}° from the body` : p.show(formVals()[p.k]);
-const formChanged = () => formSpec().params.some(p => Math.abs(formVals()[p.k] - p.def) > 1e-3);
+const formChanged = () => !sameForm(formSpec(), formVals(), stdForm(formSpec()));
+
+// ---- saved forms ----
+// one per exercise and profile, kept with the schedule (so they are synced, exported and deleted with the profile)
+const savedForm = name => (schedule.forms && schedule.forms[name]) || null;
+function saveForm(name, v) {
+  const forms = { ...schedule.forms };
+  if (v) forms[name] = v; else delete forms[name];
+  schedule.forms = cleanForms(forms);
+  form.standard = false;
+  saveSchedule(); renderSchedule(); renderPanel();
+  if (form.on) renderFormResults();
+}
+// the saved form in the exercise card: what to imitate, and a switch to the standard form
+function myFormHtml(ex) {
+  const v = savedForm(ex.name);
+  if (!v || !loaded) return '';
+  const T = formTexts(v);
+  return `<div class="myform"><div class="head"><b>${form.on ? 'My saved form' : 'Shown on the body'}</b>
+    ${form.on ? '' : `<span class="seg dark"><button data-show="mine" class="${form.standard ? '' : 'on'}">My form</button><button data-show="std" class="${form.standard ? 'on' : ''}">Standard</button></span>`}</div>
+    <dl>${formSpec().params.map(p => { const [a, b] = p.options ? [p.options[v[p.k]]] : T[p.k]; return `<dt>${p.label}</dt><dd>${a}${b ? `<small>${b}</small>` : ''}</dd>`; }).join('')}</dl></div>`;
+}
+const mineTag = name => (savedForm(name) ? '<span class="mine" title="You saved your own form for this exercise">My form</span>' : '');
 
 function renderForm() {
   const spec = formSpec(), v = formVals();
   formEl.innerHTML = `<div class="head"><h3>Adjust form</h3><button class="icon" data-f="close" title="Close">✕</button></div>
-    <div class="note">Drag the yellow dots on the body or use the sliders.${spec.stretch ? '' : ` Same weight for every form (${spec.weight}).`}</div>
-    ${spec.params.map(p => `<div class="fp-row" data-p="${p.k}"><div class="top"><span>${p.label}</span><span class="val"></span></div>
+    <div class="note">Drag the yellow dots on the body or use the sliders.${spec.stretch ? '' : ` Same weight for every form (${spec.weight}).`} Sizes are relative to the body, so they fit yours too${spec.params.some(p => p.guide) ? ': shoulder width = outer edge to outer edge (dashed marks while you change it)' : ''}.</div>
+    ${spec.params.map(p => `<div class="fp-row" data-p="${p.k}"><div class="top"><span>${p.label}</span><span class="val"></span></div><div class="cue"></div>
       ${p.options ? `<div class="seg" style="margin-top:4px">${p.options.map((o, i) => `<button data-opt="${i}">${o}</button>`).join('')}</div>`
         : `<input type="range" aria-label="${p.label}" min="${p.min}" max="${p.max}" step="${(p.max - p.min) / 200}" value="${v[p.k]}"><div class="ends"><span>${p.lo}</span><span>${p.hi}</span></div>`}</div>`).join('')}
     <div class="actions">
-      <button class="btn" data-f="reset">Reset</button>
+      <button class="btn" data-f="save"></button>
+      <button class="btn" data-f="mine" title="Go back to the form you saved">Back to my form</button>
+      <button class="btn" data-f="forget" title="Delete the saved form: the exercise is shown in the standard form again">Remove my form</button>
+    </div>
+    <div class="actions">
+      <button class="btn" data-f="reset" title="Set every slider to the standard form">Reset</button>
       <button class="btn" data-f="compare" title="Show the standard form on the body">Show standard</button>
       <button class="btn" data-f="pause">Pause</button>
     </div>
@@ -3781,14 +3841,22 @@ function renderForm() {
 }
 
 function renderFormResults() {
-  const spec = formSpec(), res = form.res, std = form.std, ex = state.exercise;
+  const spec = formSpec(), res = form.res, std = form.std, ex = state.exercise, mine = savedForm(ex.name);
+  form.texts = formTexts(formVals());
   for (const p of spec.params) {
     const row = formEl.querySelector(`[data-p="${p.k}"]`), v = formVals()[p.k];
-    row.querySelector('.val').textContent = p.options ? '' : paramText(p);
+    row.querySelector('.val').textContent = p.options ? '' : form.texts[p.k][0];
+    row.querySelector('.cue').textContent = p.options ? '' : form.texts[p.k][1] || '';
     const input = row.querySelector('input'); if (input) input.value = v;
     row.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('on', +b.dataset.opt === v));
   }
   formEl.querySelector('[data-f=reset]').disabled = !formChanged();
+  const kept = mine && sameForm(spec, mine, formVals()), save = formEl.querySelector('[data-f=save]');
+  save.textContent = kept ? '✓ Saved as my form' : mine ? 'Update my form' : 'Save as my form';
+  save.title = 'This exercise is then always shown in your form';
+  save.disabled = kept || !formChanged();
+  formEl.querySelector('[data-f=mine]').hidden = !mine || kept;
+  formEl.querySelector('[data-f=forget]').hidden = !mine;
   formEl.querySelector('[data-f=compare]').textContent = form.compare ? 'Show my form' : 'Show standard';
   formEl.querySelector('[data-f=pause]').textContent = form.paused ? 'Play' : 'Pause';
   const pct = (a, b) => Math.round((a / b - 1) * 100);
@@ -3871,15 +3939,15 @@ function formClock(dt) {
   const T = motion.def.period, ph = (motion.t / T) % 1;
   motion.t = (ph + (form.hold - ph) * (1 - Math.exp(-dt * 10))) * T;
 }
-const holdAt = ph => { clearTimeout(holdTimer); form.hold = ph; form.compare = false; };
-const releaseHold = ms => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { form.hold = null; }, ms); };
+const holdAt = (ph, ks = null) => { clearTimeout(holdTimer); form.hold = ph; form.active = ks; form.compare = false; };   // ks: settings being changed
+const releaseHold = ms => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { form.hold = form.active = null; }, ms); };
 
 formEl.addEventListener('input', ev => {
   const row = ev.target.closest('[data-p]');
   if (!row) return;
   const k = row.dataset.p, h = formSpec().handles.find(x => x.k.includes(k));
   formVals()[k] = +ev.target.value;
-  holdAt(h ? h.ph : 0.5); releaseHold(1200);
+  holdAt(formSpec().params.find(p => p.k === k).ph ?? (h ? h.ph : 0.5), [k]); releaseHold(1200);
   formUpdate();
 });
 formEl.addEventListener('click', ev => {
@@ -3888,6 +3956,9 @@ formEl.addEventListener('click', ev => {
   if (b.dataset.opt !== undefined) { formVals()[b.closest('[data-p]').dataset.p] = +b.dataset.opt; form.compare = false; formUpdate(); return; }
   if (b.dataset.mode) { form.mode = b.dataset.mode; renderFormResults(); refresh(); return; }
   if (b.dataset.f === 'close') setFormOpen(false);
+  if (b.dataset.f === 'save') saveForm(state.exercise.name, { ...formVals() });
+  if (b.dataset.f === 'forget') saveForm(state.exercise.name, null);
+  if (b.dataset.f === 'mine') { Object.assign(formVals(), savedForm(state.exercise.name)); form.compare = false; formUpdate(); }
   if (b.dataset.f === 'reset') { for (const p of formSpec().params) formVals()[p.k] = p.def; form.compare = false; formUpdate(); }
   if (b.dataset.f === 'compare') { form.compare = !form.compare; renderFormResults(); refresh(); }
   if (b.dataset.f === 'pause') { form.paused = !form.paused; renderFormResults(); }
@@ -3916,12 +3987,31 @@ function makeDots() {
     dotsEl.append(el);
     return { h, el };
   });
+  dotsEl.insertAdjacentHTML('beforeend', '<div class="fguide"></div><div class="fguide"></div>');
+}
+const dotLabel = h => h.k.map(k => formSpec().params.find(p => p.k === k))
+  .map(p => p.label + (form.active && form.active.includes(p.k) && form.texts[p.k] ? `: ${form.texts[p.k][0]}` : '')).join(form.active ? '\n' : ' + ');
+// while the grip changes: dashed marks on the bar where the edges of the shoulders are, to see the grip against them
+function placeGuides() {
+  const on = !form.compare && form.active && formSpec().params.some(p => p.guide && form.active.includes(p.k));
+  const G = on && [0, 1].map(j => V3(...formFrame().joints[j].G)), half = rig.body.shoulder / 2;
+  dotsEl.querySelectorAll('.fguide').forEach((el, j) => {
+    el.style.display = on ? '' : 'none';
+    if (!on) return;
+    const side = G[j].clone().sub(G[1 - j]).normalize(), bar = G[0].clone().add(G[1]).multiplyScalar(0.5).addScaledVector(side, half);
+    const [x, y] = toScreen(bar.clone().add(V3(0, 1.3, 0))), [x2, y2] = toScreen(bar.add(V3(0, -1.3, 0)));
+    el.style.width = `${Math.hypot(x2 - x, y2 - y).toFixed(1)}px`;
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${Math.atan2(y2 - y, x2 - x)}rad)`;
+  });
 }
 function placeDots() {
+  placeGuides();
   for (const d of dots) {
+    const text = dotLabel(d.h), tag = d.el.firstElementChild;
+    if (tag.textContent !== text) tag.textContent = text;
     const [x, y] = toScreen(dotPos(d.h));
     d.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    d.el.classList.toggle('left', x > viewer.clientWidth - 160);   // label on the other side near the edge
+    d.el.classList.toggle('left', x > viewer.clientWidth - (form.active ? 250 : 160));   // label on the other side near the edge
     d.el.style.visibility = form.compare || motion.blend < 0.9 ? 'hidden' : 'visible';
   }
 }
@@ -3932,7 +4022,7 @@ dotsEl.addEventListener('pointerdown', ev => {
   const d = dots[+el.dataset.i], vr = viewer.getBoundingClientRect();
   camGoal = null; camDist = null;
   // the rep first moves to the moment where this dot has the most effect; the dot is followed relative to the grab point
-  holdAt(d.h.ph);
+  holdAt(d.h.ph, d.h.k);
   poseForm(formVals(), d.h.ph);
   drag = { d, id: ev.pointerId, from: [ev.clientX - vr.left, ev.clientY - vr.top], at: toScreen(dotPos(d.h)) };
   el.setPointerCapture(ev.pointerId); el.classList.add('drag');
@@ -4003,7 +4093,11 @@ Object.assign(window.mmTest, {
     poseForm({ ...Object.fromEntries(formSpec().params.map(p => [p.k, p.def])), ...v }, ph);
     return formFrame().joints;
   },
-  holdDot(i) { camGoal = null; holdAt(dots[i].h.ph); releaseHold(20000); },
+  // the texts of a form, and its values as the page shows the exercise right now (null = standard form)
+  formTexts(name, v) { this.formJoints(name, v, 0); return formTexts({ ...stdForm(formSpec()), ...v }); },
+  formShown: () => formFor(motion.def),
+  bodySizes: () => rig.body,
+  holdDot(i) { camGoal = null; holdAt(dots[i].h.ph, dots[i].h.k); releaseHold(20000); },
   // values of a dot and the screen direction it moves in most when its first value changes
   dotInfo(i) {
     const { h } = dots[i], v = formVals(), ps = h.k.map(k => formSpec().params.find(p => p.k === k)), p = ps[0], old = v[p.k];
@@ -4085,10 +4179,24 @@ const saveProfiles = () => {
 const scheduleKey = id => (id === 'me' ? 'muscle-map-schedule-v1' : 'muscle-map-schedule-v1:' + id);
 const activeProfile = () => profiles.list.find(p => p.id === profiles.active) || profiles.list[0];
 
+// saved forms (exercise -> slider values, see "saved forms"): only known exercises and values inside the slider range
+function cleanForms(o) {
+  const out = {};
+  for (const [name, spec] of Object.entries(FORM.EX)) {
+    const v = o && o[name];
+    if (!v || typeof v !== 'object') continue;
+    const w = Object.fromEntries(spec.params.map(p => {
+      const lo = p.options ? 0 : p.min, hi = p.options ? p.options.length - 1 : p.max, x = Number.isFinite(v[p.k]) ? v[p.k] : p.def;
+      return [p.k, +Math.min(hi, Math.max(lo, p.options ? Math.round(x) : x)).toFixed(4)];
+    }));
+    if (spec.params.some(p => Math.abs(w[p.k] - p.def) > 1e-3)) out[name] = w;   // same as standard = nothing to save
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 function loadSchedule() {
   try {
     const s = JSON.parse(localStorage.getItem(scheduleKey(profiles.active)));
-    if (s && Array.isArray(s.workouts)) return s;
+    if (s && Array.isArray(s.workouts)) { s.forms = cleanForms(s.forms); return s; }
   } catch { /* storage blocked or corrupt: start fresh */ }
   const first = { id: uid(), name: 'Workout A', freq: 1, on: true, items: [] };
   return { workouts: [first], target: first.id };
@@ -4175,7 +4283,7 @@ function renderSchedule(flashWo, flashEx) {
         return `
         <div class="wo-item ${w.id === flashWo && it.ex === flashEx ? 'flash' : ''}" data-i="${i}" data-name="${esc(it.ex)}">
           <span class="handle" draggable="true" title="Drag to reorder">⠿</span>
-          <span class="nm">${esc(it.ex)}${kind}${ex?.caution ? `<span class="warn" title="Back caution: ${esc(ex.caution)}">⚠</span>` : ''}</span>
+          <span class="nm">${esc(it.ex)}${kind}${mineTag(it.ex)}${ex?.caution ? `<span class="warn" title="Back caution: ${esc(ex.caution)}">⚠</span>` : ''}</span>
           ${isTimed(ex)
             ? `<input class="num" type="number" min="1" max="600" data-act="amount" value="${it.min}" title="Minutes per session"><span class="unit">min</span>`
             : `<input class="num" type="number" min="1" max="20" data-act="amount" value="${it.sets}" title="Sets per session"><span class="unit">sets</span>`}
@@ -4367,7 +4475,8 @@ importFile.addEventListener('change', async () => {
     } else if (!confirm(`Replace the schedule of "${activeProfile().name}" with "${file.name}" (${data.workouts.length} workouts)?`)) return;
     schedule.workouts = data.workouts;
     schedule.target = data.target || data.workouts[0]?.id || null;
-    saveSchedule(); scheduleChanged();
+    if (data.forms) schedule.forms = cleanForms(data.forms);   // files from before forms could be saved keep the ones here
+    saveSchedule(); scheduleChanged(); formsChanged(true);
   } catch (e) {
     alert('Could not import this file: ' + e.message);
   }
@@ -4387,15 +4496,25 @@ function renderProfiles() {
     '<option disabled>──────────</option><option value="__new">+ New profile…</option><option value="__rename">Rename current…</option>' +
     (profiles.list.length > 1 ? '<option value="__delete">Delete current…</option>' : '');
 }
+// the saved forms were replaced from outside (other profile, import, other device): show them.
+// fresh: also drop what was being adjusted, it belongs to the old ones
+function formsChanged(fresh) {
+  if (fresh) form.vals = {};
+  if (form.on && fresh) setFormOpen(true);
+  else { if (form.on) renderFormResults(); renderPanel(); }
+}
 function switchProfile(id) {
+  const other = id !== profiles.active;
   profiles.active = id;
   saveProfiles();
   const s = loadSchedule();
   schedule.workouts = s.workouts;
   schedule.target = s.target;
+  schedule.forms = s.forms;
   state.previewEx = null;
   renderProfiles();
   scheduleChanged();
+  formsChanged(other);
 }
 profileSel.addEventListener('change', () => {
   const v = profileSel.value, cur = activeProfile();
@@ -4447,10 +4566,10 @@ function localData() {
   for (const p of profiles.list) {
     try { const s = JSON.parse(localStorage.getItem(scheduleKey(p.id))); if (s) schedules[p.id] = s; } catch { /* skip */ }
   }
-  schedules[profiles.active] = { workouts: schedule.workouts, target: schedule.target };
+  schedules[profiles.active] = { workouts: schedule.workouts, target: schedule.target, forms: schedule.forms };
   return { profiles: profiles.list, schedules };
 }
-const hasWorkouts = d => Object.values(d.schedules).some(s => s.workouts?.some(w => w.items.length));
+const hasWorkouts = d => Object.values(d.schedules).some(s => s.forms || s.workouts?.some(w => w.items.length));
 
 function renderSyncBtn() {
   syncBtn.textContent = syncUser ? `☁ ${syncState || 'Synced'}` : 'Sign in to sync';
