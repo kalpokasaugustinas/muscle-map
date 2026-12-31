@@ -1028,7 +1028,8 @@ for (const [name, def] of Object.entries(MOTIONS)) def.name = name;
 // adjusted form ("Adjust form" panel, see form.js): the pose and equipment functions read fp(key, standard value).
 // fv = the values of the exercise being posed right now, null = standard form
 // probe: values of a pose that is only measured. standard: show the standard form although there is a saved one
-const form = { on: false, vals: {}, probe: null, standard: false, suspend: false, compare: false, active: null, texts: {}, hold: null, paused: false, mode: 'load', res: null, std: null };
+// base: which saved form the values in vals started from
+const form = { on: false, vals: {}, base: {}, probe: null, standard: false, suspend: false, compare: false, active: null, texts: {}, hold: null, paused: false, mode: 'load', res: null, std: null };
 let fv = null;
 const fp = (k, d) => (fv && k in fv ? fv[k] : d);
 // which form an exercise is shown in: the one being adjusted, else the person's saved one, else null = standard
@@ -3735,7 +3736,9 @@ function setFormOpen(on) {
   }
   if (on) {
     if (!rig) rig = buildRig();
-    form.vals[state.exercise.name] ||= { ...(savedForm(state.exercise.name) || stdForm(spec)) };
+    // unsaved changes are kept, unless the saved form is another one by now
+    const name = state.exercise.name;
+    if (!form.vals[name] || form.base[name] !== baseOf(name)) startForm(name);
     form.std = analyseForm(stdForm(spec));
     form.res = analyseForm(formVals());
     renderForm(); makeDots();
@@ -3800,18 +3803,25 @@ const formChanged = () => !sameForm(formSpec(), formVals(), stdForm(formSpec()))
 // ---- saved forms ----
 // one per exercise and profile, kept with the schedule (so they are synced, exported and deleted with the profile)
 const savedForm = name => (schedule.forms && schedule.forms[name]) || null;
+const baseOf = name => JSON.stringify(savedForm(name));
+function startForm(name) {
+  form.vals[name] = { ...(savedForm(name) || stdForm(FORM.EX[name])) };
+  form.base[name] = baseOf(name);
+}
 function saveForm(name, v) {
   const forms = { ...schedule.forms };
   if (v) forms[name] = v; else delete forms[name];
   schedule.forms = cleanForms(forms);
   form.standard = false;
+  if (v) form.base[name] = baseOf(name);   // removed: the values stay until the panel is closed
   saveSchedule(); renderSchedule(); renderPanel();
   if (form.on) renderFormResults();
 }
 // the saved form in the exercise card: what to imitate, and a switch to the standard form
 function myFormHtml(ex) {
-  const v = savedForm(ex.name);
-  if (!v || !loaded) return '';
+  const mine = savedForm(ex.name);
+  if (!mine || !loaded) return '';
+  const v = form.standard ? stdForm(formSpec()) : mine;   // the list is always what the body shows
   const T = formTexts(v);
   return `<div class="myform"><div class="head"><b>${form.on ? 'My saved form' : 'Shown on the body'}</b>
     ${form.on ? '' : `<span class="seg dark"><button data-show="mine" class="${form.standard ? '' : 'on'}">My form</button><button data-show="std" class="${form.standard ? 'on' : ''}">Standard</button></span>`}</div>
@@ -4097,6 +4107,7 @@ Object.assign(window.mmTest, {
   formTexts(name, v) { this.formJoints(name, v, 0); return formTexts({ ...stdForm(formSpec()), ...v }); },
   formShown: () => formFor(motion.def),
   bodySizes: () => rig.body,
+  localData: () => localData(), applyRemote: d => applyRemote(d),
   holdDot(i) { camGoal = null; holdAt(dots[i].h.ph, dots[i].h.k); releaseHold(20000); },
   // values of a dot and the screen direction it moves in most when its first value changes
   dotInfo(i) {
@@ -4191,7 +4202,7 @@ function cleanForms(o) {
     }));
     if (spec.params.some(p => Math.abs(w[p.k] - p.def) > 1e-3)) out[name] = w;   // same as standard = nothing to save
   }
-  return Object.keys(out).length ? out : undefined;
+  return out;   // {} = nothing saved. a schedule without forms comes from a page version that did not know them
 }
 function loadSchedule() {
   try {
@@ -4199,7 +4210,7 @@ function loadSchedule() {
     if (s && Array.isArray(s.workouts)) { s.forms = cleanForms(s.forms); return s; }
   } catch { /* storage blocked or corrupt: start fresh */ }
   const first = { id: uid(), name: 'Workout A', freq: 1, on: true, items: [] };
-  return { workouts: [first], target: first.id };
+  return { workouts: [first], target: first.id, forms: {} };
 }
 function saveSchedule() {
   try { localStorage.setItem(scheduleKey(profiles.active), JSON.stringify(schedule)); } catch { /* not persisted */ }
@@ -4499,9 +4510,16 @@ function renderProfiles() {
 // the saved forms were replaced from outside (other profile, import, other device): show them.
 // fresh: also drop what was being adjusted, it belongs to the old ones
 function formsChanged(fresh) {
-  if (fresh) form.vals = {};
-  if (form.on && fresh) setFormOpen(true);
-  else { if (form.on) renderFormResults(); renderPanel(); }
+  if (fresh) { form.vals = {}; form.standard = false; }
+  if (form.on && fresh) { setFormOpen(true); return; }
+  if (form.on) {
+    // the panel is open: follow the new saved form, but never throw away changes that are being made
+    const name = state.exercise.name, old = JSON.parse(form.base[name]) || stdForm(formSpec());
+    if (form.base[name] !== baseOf(name) && sameForm(formSpec(), formVals(), old)) startForm(name);
+    form.base[name] = baseOf(name);
+    formUpdate();
+  }
+  renderPanel();
 }
 function switchProfile(id) {
   const other = id !== profiles.active;
@@ -4569,7 +4587,7 @@ function localData() {
   schedules[profiles.active] = { workouts: schedule.workouts, target: schedule.target, forms: schedule.forms };
   return { profiles: profiles.list, schedules };
 }
-const hasWorkouts = d => Object.values(d.schedules).some(s => s.forms || s.workouts?.some(w => w.items.length));
+const hasWorkouts = d => Object.values(d.schedules).some(s => Object.keys(s.forms || {}).length || s.workouts?.some(w => w.items.length));
 
 function renderSyncBtn() {
   syncBtn.textContent = syncUser ? `☁ ${syncState || 'Synced'}` : 'Sign in to sync';
@@ -4602,12 +4620,16 @@ function applyRemote(d) {
   if (!Array.isArray(d.profiles) || !d.profiles.length) return;
   applyingRemote = true;   // the saves below must not be sent back
   profiles.list = d.profiles;
+  let kept = false;
   for (const [id, s] of Object.entries(d.schedules || {})) {
+    // written by an open tab with a page version from before saved forms: keep the ones known here
+    try { const f = !s.forms && (JSON.parse(localStorage.getItem(scheduleKey(id))) || {}).forms; if (f && Object.keys(f).length) { s.forms = f; kept = true; } } catch { /* none here */ }
     try { localStorage.setItem(scheduleKey(id), JSON.stringify(s)); } catch { /* not persisted */ }
   }
-  if (!profiles.list.some(p => p.id === profiles.active)) profiles.active = profiles.list[0].id;
-  switchProfile(profiles.active);   // reloads the schedule and re-renders
+  // reloads the schedule and re-renders (the active profile may have been deleted on the other device)
+  switchProfile(profiles.list.some(p => p.id === profiles.active) ? profiles.active : profiles.list[0].id);
   applyingRemote = false;
+  if (kept) queueSync();   // put them back into the account
 }
 
 async function initSync() {
