@@ -973,6 +973,8 @@ const MOTIONS = {
   'Bear plank': { pose: bearPlankPose, gear: matGear, period: 5, view: { theta: 0.55, phi: 1.25, dist: 30, target: V3(1.5, 3.5, 0) } },
   'Mountain climbers': { pose: mountainClimberPose, gear: matGear, period: 2.4, view: { theta: 0.45, phi: 1.25, dist: 30, target: V3(0.5, 3, 0) } },
   'Reverse crunch': { pose: reverseCrunchPose, gear: matGear, period: 4.5, view: { theta: 0.45, phi: 1.2, dist: 30, target: V3(3, 2.5, 0) } },
+  'Lying leg raise': { pose: lyingLegRaisePose, gear: matGear, period: 5.5, view: { theta: 0.45, phi: 1.2, dist: 34, target: V3(2, 4, 0) } },
+  'Curl-up (reach between legs)': { pose: curlUpReachPose, gear: matGear, period: 4.5, view: { theta: 0.45, phi: 1.15, dist: 30, target: V3(0, 2.5, 0) } },
   'McGill curl-up': { pose: mcgillPose, gear: matGear, period: 5, view: { theta: 0.4, phi: 1.2, dist: 30, target: V3(2, 2.5, 0) } },
   'Hanging leg raise': { pose: hangingLegRaisePose, gear: pullUpBarGear, period: 5, view: { theta: 1.1, phi: 1.5, dist: 40, target: V3(0, 13, 0) } },
   'Ab wheel rollout': { pose: abWheelPose, gear: abWheelGear, period: 5, view: { theta: 0.45, phi: 1.25, dist: 32, target: V3(1, 3.5, 0) } },
@@ -1022,6 +1024,7 @@ const MOTIONS = {
   'Thoracic extension (foam roller)': { pose: thoracicExtPose, gear: rollerGear, period: 5, view: { theta: 0.4, phi: 1.25, dist: 30, target: V3(-1, 3, 0) } },
   'Cat-cow': { pose: catCowPose, gear: matGear, period: 6, view: { theta: 0.3, phi: 1.35, dist: 30, target: V3(1.5, 4, 0) } },
   'Open book (thoracic rotation)': { pose: openBookPose, gear: matGear, period: 6, view: { theta: 0.0, phi: 0.9, dist: 30, target: V3(-1, 3, 1.5) } },
+  'Kneeling lean-back quad stretch': { pose: kneelLeanBackPose, gear: longMatGear, period: 6, view: { theta: 1.15, phi: 1.3, dist: 30, target: V3(0, 3.5, -1) } },
   'Couch stretch': { pose: couchPose, gear: couchGear, period: 6, side: 1, /* right (rear) leg stretched */ view: { theta: 1.25, phi: 1.3, dist: 30, target: V3(0, 6, 0.5) } },
 };
 for (const [name, def] of Object.entries(MOTIONS)) def.name = name;
@@ -1760,6 +1763,26 @@ function couchPose(u) {
   };
 }
 
+// kneeling lean-back: sitting on the heels, hands on the floor behind; the body leans further back and the elbows bend
+function kneelLeanBackPose(u) {
+  const hips = midHips(), hipW = V3(0, 2.3, 0), L = rig.sides[0], kneeY = 0.5;
+  const rootFor = a => rootAt(qAxis(AXIS_X, -a), hips, hipW);
+  const start = solve1(a => toW(rootFor(a), L.S).y, 0.95 * rig.reach + 0.3, 0.2, 1.4);   // arms just reach the floor
+  const root = rootFor(start + 0.3 * u), top = rootFor(start);
+  return {
+    root, head: { flex: 0.2 },
+    arms: rig.sides.map(s => {
+      const S = toW(top, s.S);   // the hands stay where they were put
+      return armTo(V3(S.x + s.sg * 0.3, 0.32, S.z - 1.0), V3(s.sg * 0.4, 0, -1), V3(0, -1, 0), { point: 'palm', fingers: V3(s.sg * 0.3, 0, -1).normalize(), curl: FLAT });
+    }),
+    legs: rig.sides.map(s => {
+      // knee on the floor in front, shin flat on the floor back under the hip, top of the foot down
+      const H = toW(root, s.H), z = H.z + Math.sqrt(s.lt ** 2 - (H.y - kneeY) ** 2);
+      return { to: V3(H.x, kneeY, z - s.ls), pole: V3(0, 0, 1), toe: V3(0, -0.1, -1).normalize(), down: V3(0, 1, 0) };
+    }),
+  };
+}
+
 // ---------- batch 1: standing arm work, presses, squats, bridge, calf raise ----------
 const STANDING = () => ({ q: new THREE.Quaternion(), p: V3() });
 const midHips = () => rig.sides[0].H.clone().add(rig.sides[1].H).multiplyScalar(0.5);
@@ -2163,6 +2186,31 @@ function mcgillPose(u) {
     arms: rig.sides.map(s => armTo(toW(root, V3(s.sg * 0.8, 9.6, rig.zBack - 0.2)), dirW(root, V3(s.sg, 0, 0.3)), V3(0, 1, 0),
       { point: 'palm', fingers: dirW(root, V3(0, 1, 0)), curl: FLAT })),
     legs: [{ fk: {} }, (() => { const H = toW(rest, rig.sides[1].H); return footFlat(V3(H.x + 5.0, rig.sides[1].A.y, H.z), V3(0, 1, 0), V3(1, 0, 0)); })()],
+  };
+}
+
+// lying leg raise: flat on the back, arms on the floor beside the glutes; straight legs from the floor to above the hips
+function lyingLegRaisePose(u) {
+  const root = backRoot();
+  const arms = rig.sides.map(s => {   // straight along the body, palms flat on the floor next to the glutes
+    const S = toW(root, s.S), side = Math.sign(S.z);
+    return armTo(V3(S.x + 0.98 * rig.reach, 0.3, S.z * 1.12), V3(0, 1, side * 0.3), V3(0, -1, 0), { point: 'palm', fingers: V3(1, 0, 0), curl: FLAT });
+  });
+  return { root, arms, legs: rig.sides.map(() => ({ fk: { flex: lerp(0, 1.5, u), abd: -0.02, knee: 0.04, ankle: 0.3 } })) };
+}
+
+// curl-up with the arms reaching between the bent legs: feet flat, head and shoulder blades lift, lower back stays down
+function curlUpReachPose(u) {
+  const root = backRoot(), sp = { flex: lerp(0, 0.6, u) };
+  return {
+    root, spine: sp, head: { flex: lerp(0, 0.1, u) },
+    arms: rig.sides.map(s => {
+      // straight arms pointing at the gap between the knees, hands close together
+      const S = chestW(root, sp, s.S), side = Math.sign(S.z), dir = V3(1, lerp(0.42, 0.12, u), 0).normalize();
+      const to = S.clone().addScaledVector(dir, 0.95 * rig.reach); to.z = side * 0.4;
+      return armTo(to, V3(0, -0.3, side), V3(0, 0, -side), { point: 'wrist', fingers: dir, curl: RELAX });
+    }),
+    legs: rig.sides.map(s => { const H = toW(root, s.H); return footFlat(V3(H.x + 4.6, s.A.y, H.z * 1.9), V3(0, 1, Math.sign(H.z) * 0.12), V3(1, 0, 0)); }),
   };
 }
 
@@ -2929,6 +2977,8 @@ function inclineBench(g) {
   box(g, 0.4, back.y - 0.5, 0.4, GEAR_MAT.frame, back.x, (back.y - 0.5) / 2, 0);
   box(g, 8, 0.25, 2.8, GEAR_MAT.frame, (back.x + SEAT.x + 1.4) / 2, 0.12, 0);
 }
+// the mat turned a quarter: for people facing +z who need it lengthwise
+function longMatGear(g) { const m = new THREE.Group(); matGear(m); m.rotation.y = Math.PI / 2; g.add(m); }
 function matGear(g) { box(g, 22, 0.12, 7, GEAR_MAT.mat, 2, 0.06, 0); }
 function dumbbellGear(g) {
   const bells = [dumbbell(g), dumbbell(g)];
