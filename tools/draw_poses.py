@@ -396,6 +396,8 @@ EXERCISES = {
                                supine(torso=-62, bend=10, head=12, aN=(94, 94), aF=(94, 94), lN=(140, 20, 90), lF=(136, 16, 90))], None),
     'kneeling-lean-back': ('side', [dict(torso=-40, lN=(76, -90, -90), lF=(76, -90, -90), aN=(-14, -14, -90), aF=(-14, -14, -90), head=10),
                                     dict(torso=-56, lN=(76, -90, -90), lF=(76, -90, -90), aN=(-40, 14, -90), aF=(-40, 14, -90), head=15)], None),
+    'side-plank-hip-lifts': ('front', [dict(torso=-62, lR=(92, 92), lL=(88, 88), aR=(0, -88), aL=(60, 100)),
+                                       dict(torso=-84, lR=(72, 72), lL=(68, 68), aR=(0, -88), aL=(40, 80))], None),
     'tibialis-raise': ('side', [stand(torso=-10, lN=(18, 18, 90), lF=(14, 14, 90), aN=(-4, 0), aF=(-8, 0)),
                                 stand(torso=-10, lN=(18, 18, 140), lF=(14, 14, 140), aN=(-4, 0), aF=(-8, 0))], P_tib),
     'walking': ('side', [walk(0), walk(1)], None),

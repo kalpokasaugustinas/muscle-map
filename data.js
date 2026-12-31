@@ -192,6 +192,7 @@ window.EXERCISES = [
   { name: 'Ab wheel rollout', group: 'Core', eq: 'Ab wheel', p: ['abs'], s: ['lats', 'obliques', 'serratus'], tip: 'Keep lower back neutral, only go as far as you control.' },
   { name: 'Pallof press', group: 'Core', eq: 'Cable / band', p: ['obliques'], s: ['abs'], tip: 'Resist the rotation, press straight out and hold.' },
   { name: 'Side plank', group: 'Core', eq: 'Bodyweight', p: ['obliques'], s: ['glute_med', 'abs'], tip: 'Straight line head to feet, hips high.' },
+  { name: 'Side plank hip lifts (side crunch)', group: 'Core', eq: 'Bodyweight', p: ['obliques'], s: ['abs', 'glute_med'], tip: 'Side plank on the forearm: lower the hip until it touches the floor, then lift it as high as you can. Slow both ways, no bouncing, no turning of the hips. Same reps on both sides.' },
 
   // legs
   { name: 'Back squat', group: 'Legs', eq: 'Barbell', p: ['quads_rf', 'quads_vl', 'quads_vm', 'glute_max'], s: ['adductors', 'hamstrings', 'erectors', 'soleus'], tip: 'Brace, knees track over toes, hips to at least parallel.' },
@@ -336,6 +337,7 @@ window.BACK_CAUTION = {
   'Lying leg raise': 'Long straight legs pull hard on the lower spine. Stop before the lower back lifts; bent knees or dead bug are easier.',
   'Curl-up (reach between legs)': 'Repeated spinal flexion, can irritate discs. Lift only the shoulder blades, or use the McGill curl-up.',
   'Kneeling lean-back quad stretch': 'Leaning back easily arches the lower back. Keep the pelvis tucked, or use the couch stretch.',
+  'Side plank hip lifts (side crunch)': 'Repeated side bending loads the discs and joints more than holding still. Stop at a straight line if the top hurts, or hold a side plank.',
   'Reverse crunch': 'Repeated spinal flexion, can irritate discs.',
   'Ab wheel rollout': 'Strong extension stress if the back sags.',
   'Back extension': 'Do not arch past a straight line (extension can irritate facet joints).',
@@ -424,6 +426,7 @@ window.POSES = {
   "Hanging leg raise": 'c-hanging-leg-raise',
   "Pallof press": 'c-pallof-press',
   "Dead bug": 'c-dead-bug',
+  "Side plank hip lifts (side crunch)": 'c-side-plank-hip-lifts',
   "Lying leg raise": 'c-lying-leg-raise',
   "Curl-up (reach between legs)": 'c-curl-up-reach',
   "Kneeling lean-back quad stretch": 'c-kneeling-lean-back',
