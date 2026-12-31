@@ -2,6 +2,7 @@
 # where the pose wants them, and the direction of change agrees with what studies found.
 # usage: python tools/form_check.py [1/2 | 2/2] [-v]      (1/2 = numbers and smoothness, 2/2 = texts and studies, run both
 # at the same time to save time. -v also prints the tables, -v pulldown row = only these exercises)
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -25,6 +26,15 @@ STUDIES = [
     ('Glute bridge', {'feet': 4.0}, 'hamstrings', -1, 'feet closer: less hamstrings (lehecka 2017)'),
     ('Glute bridge', {'feet': 6.6}, 'hamstrings', 1, 'feet further: more hamstrings (lehecka 2017)'),
     ('Glute bridge', {'feet': 4.0}, 'glute_max', 1, 'feet closer: more glutes (simulation study; about the same in emg, lehecka 2017)'),
+]
+# plain mechanics (shorter levers = less work), not studies: exercise, changed values, muscle or joint, direction
+MECHANICS = [
+    ('Lying leg raise', {'low': 1.0}, 'hip_flexors', -1), ('Lying leg raise', {'low': 1.0}, 'abs', -1),
+    ('Lying leg raise', {'knee': 1.4}, 'hip_flexors', -1), ('Lying leg raise', {'knee': 1.4}, 'Lower back', -1),
+    ('Side plank hip lifts (side crunch)', {'elbow': 1.6}, 'Shoulder', 1),
+    ('Kneeling lean-back quad stretch', {'lean': 0.5}, 'quads_rf', 1), ('Kneeling lean-back quad stretch', {'lift': 1.4}, 'hip_flexors', 1),
+    ('Kneeling lean-back quad stretch', {'tuck': 0.35}, 'hip_flexors', 1), ('Kneeling lean-back quad stretch', {'tuck': -0.35}, 'hip_flexors', -1),
+    ('Kneeling lean-back quad stretch', {'lift': 1.4}, 'quads_vl', -1),
 ]
 
 # biggest joint movement between neighbouring slider values (1/24 of the range), with the other sliders at standard,
@@ -94,7 +104,7 @@ with sync_playwright() as p:
             seen = abs(mid[0] - mid[1]) / (2 * skin)
             ok = abs(seen - said) < 0.08; bad += not ok
             print('ok  ' if ok else 'FAIL', f'{name} {k} {x}: text {said:.2f}, drawn body {seen:.2f} shoulder widths')
-    for name, k, side, ph, xs in (('Lying leg curl', 'depth', 1, 0.5, (1.0, 1.85, 2.2)), ('Leg extension', 'start', 0, 0, (1.0, 1.55, 2.0)), ('Dead bug', 'knee', 1, 0.25, (0.6, 1.57)), ('Bird dog', 'reach', 1, 0.25, (0.6, 0.8))) if two else ():
+    for name, k, side, ph, xs in (('Lying leg curl', 'depth', 1, 0.5, (1.0, 1.85, 2.2)), ('Leg extension', 'start', 0, 0, (1.0, 1.55, 2.0)), ('Dead bug', 'knee', 1, 0.25, (0.6, 1.57)), ('Bird dog', 'reach', 1, 0.25, (0.6, 0.8)), ('Lying leg raise', 'knee', 1, 0, (0.6, 1.4))) if two else ():
         for x in xs:
             said = int(re.search(r'(\d+)°', page.evaluate('([n, v, k]) => { const t = mmTest.formTexts(n, v)[k][0]; mmTest.setForm(v); return t; }', [name, {k: x}, k]))[1])
             seen = page.evaluate('([n, ph]) => mmTest.joints(n, ph)', [name, ph])[side]['knee']
@@ -107,6 +117,22 @@ with sync_playwright() as p:
         ok = abs(d) <= 0.15 if want == 0 else d * want > 0.03
         bad += not ok
         print('ok  ' if ok else 'FAIL', f'{name} {v} {m}: {a * 100:.1f} -> {b * 100:.1f} ({d * 100:+.0f}%)  {why}')
+    for name, v, m, want in MECHANICS if two else ():
+        x = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, v])
+        part = 'joints' if m[0].isupper() else 'long' if 'stretch' in name else 'load'
+        a, b = x['std'][part].get(m, 0), x['res'][part].get(m, 0)
+        ok = (b - a) * want > 0.02 * a; bad += not ok
+        print('ok  ' if ok else 'FAIL', f'{name} {v} {m} ({part}): {a:.3f} -> {b:.3f}  mechanics')
+    # hands (and the hip lift's feet) that stand on the floor do not slide, whatever the sliders say
+    for name, js, keys in (('Lying leg raise', (0, 1), 'W'), ('Side plank hip lifts (side crunch)', (1,), 'WA'), ('Kneeling lean-back quad stretch', (0, 1), 'WKA')) if two else ():
+        ps = next(s['params'] for s in page.evaluate('mmTest.formSpecs()') if s['name'] == name)
+        # every combination of lowest, standard and highest
+        for c in itertools.product(('min', 'def', 'max'), repeat=len(ps)):
+            v = {q['k']: q[e] for q, e in zip(ps, c)}
+            fr = [page.evaluate('([n, v, h]) => mmTest.formJoints(n, v, h)', [name, v, h / 8]) for h in range(5)]
+            top = max(sum((r[j][k][i] - fr[0][j][k][i]) ** 2 for i in range(3)) ** 0.5 for r in fr for j in js for k in keys)
+            low = min(r[j][k][1] for r in fr for j in (0, 1) for k in 'EWHKA')
+            if top > 0.45 or low < 0.2: bad += 1; print(f'FAIL {name} {v}: slides {top:.2f}, lowest joint {low:.2f}')
     print('page errors:', errors, '| problems:', bad + len(errors))
     browser.close()
     sys.exit(1 if bad or errors else 0)

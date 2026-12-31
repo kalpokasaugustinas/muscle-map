@@ -70,8 +70,9 @@
     { id: 'hamstrings', f: 4105, hf: () => -0.065, kf: k => 0.024 + 0.022 * Math.sin(k), l: (h, k) => 1.08 + (0.065 * h - 0.04 * k) / 0.13 },
     { id: 'hamstrings', f: 557, kf: k => 0.02 + 0.02 * Math.sin(k) },  // short head of biceps femoris
     { id: 'quads_rf', f: 2192, hf: () => 0.045, kf: () => -0.045, l: (h, k) => 1 + (0.042 * k - 0.045 * h) / 0.1 },
-    { id: 'quads_vl', f: 5149, kf: () => -0.045 },
-    { id: 'quads_vm', f: 2748, kf: () => -0.045 },
+    // only shown, not used for the strength: long = length from the knee bend
+    { id: 'quads_vl', f: 5149, kf: () => -0.045, long: k => 0.75 + 0.42 * k },
+    { id: 'quads_vm', f: 2748, kf: () => -0.045, long: k => 0.75 + 0.42 * k },
     { id: 'sartorius', f: 249, hf: () => 0.05, ha: () => 0.015, kf: () => 0.02 },
     { id: 'calves', f: 4691, kf: () => 0.02, l: (h, k, p) => 1 - (0.02 * k + 0.045 * p) / 0.075 },
   ];
@@ -187,7 +188,7 @@
     const flexAx = cross(dn, f.dir('pelvis', j, [0, 0, 1])), abdAx = cross(dn, f.dir('pelvis', j, [1, 0, 0]));
     const kneeAx = cross(f.dir('thigh', j, [0, -1, 0]), f.dir('thigh', j, [0, 0, -1]));
     const hip = o.hip !== false, need = [-dot(Mk, kneeAx), ...(hip ? [-dot(Mh, flexAx), -dot(Mh, abdAx)] : [])];
-    const fl = LEG.map(m => { const l = m.l ? Math.max(0.2, m.l(h, k, p)) : 1; if (m.l) out.long(j, m.id, l, m.f); return byLength(l); });
+    const fl = LEG.map(m => { const l = m.l ? Math.max(0.2, m.l(h, k, p)) : 1; if (m.l || m.long) out.long(j, m.id, m.l ? l : m.long(k), m.f); return byLength(l); });
     const cols = LEG.map((m, i) => {
       const F = m.f * fl[i], c = [m.kf ? m.kf(k) * F : 0];
       if (hip) c.push(m.hf ? m.hf(h) * F : 0, m.ha ? m.ha(h) * F : 0);
@@ -404,6 +405,43 @@
         solveTrunk([hold, 0, 0], out);
       },
     },
+    'Lying leg raise': {
+      weight: 'Body weight',
+      params: [
+        { k: 'low', label: 'Lowest point', min: 0, max: 1.1, def: 0, ph: 0, show: m => { const { H, K, A } = m.f.joints[1], up = (A[1] - m.b.heel) / m.b.hand; return [up < 0.6 ? 'Heels just above the floor' : `Heels ${count(up, 'hand width')} up`, `Thighs ${upDown(slope(H, K)).toLowerCase()}`]; }, lo: 'Near the floor', hi: 'Stops high' },
+        { k: 'knee', label: 'Knee bend', min: 0.04, max: 1.5, def: 0.04, ph: 0, show: m => [bent(kneeBend(m.f, 1))], lo: 'Straight', hi: 'Bent' },
+        { k: 'top', label: 'Highest point', min: 1.2, max: 1.8, def: 1.5, ph: 0.5, show: m => { const { H, K } = m.f.joints[1], a = Math.atan2(H[0] - K[0], K[1] - H[1]); return [Math.abs(deg(a)) < 6 ? 'Thighs straight up' : `Thighs ${d180(Math.abs(a))} ${a > 0 ? 'past' : 'before'} straight up`]; }, lo: 'Stops early', hi: 'Past vertical' },
+      ],
+      handles: [{ at: 'foot', side: 1, ph: 0, k: ['low', 'knee'] }, { at: 'knee', side: 1, ph: 0.5, k: ['top'] }],
+      forces(f, out) {
+        // the legs never rest on the floor. the hip flexors that hold them also tip the pelvis forwards: the abs must
+        // hold against that to keep the back flat
+        let hold = 0;
+        for (const j of [0, 1]) hold += Math.max(0, solveLeg(f, j, [], {}, out)[1]);
+        solveTrunk([hold, 0, 0], out);
+      },
+    },
+    'Side plank hip lifts (side crunch)': {
+      weight: 'Body weight',
+      params: [
+        { k: 'low', label: 'Lowest point', min: 1.45, max: 2.2, def: 1.45, ph: 0, show: (m, v) => { const up = (v - 1.45) / m.b.hand; return [up < 0.125 ? 'Hip touches the floor' : `Hip ${count(up, 'hand width')} above the floor`]; }, lo: 'To the floor', hi: 'Stays up' },
+        { k: 'top', label: 'Highest point', min: 2.8, max: 3.8, def: 3.5, ph: 0.5, show: m => {
+          // middle of the hips against the straight line from the middle of the shoulders to the feet
+          const S = both(m.f, 'S'), H = both(m.f, 'H'), a = slope(S, H) - slope(H, both(m.f, 'A'));
+          return [Math.abs(deg(a)) < 4 ? 'Straight from shoulders to feet' : `Hips bent ${d180(Math.abs(a))} ${a > 0 ? 'above' : 'below'} the straight line`];
+        }, lo: 'Straight line', hi: 'High' },
+        { k: 'elbow', label: 'Elbow position', min: 0, max: 1.6, def: 0, ph: 0.25, show: m => { const { S, E } = m.f.joints[1], out = S[0] - E[0]; return out < 0.125 * m.b.hand ? ['Under the shoulder'] : [`${count(out / m.b.hand, 'hand width')} past the shoulder`, `Upper arm tilted ${d180(angle(sub(S, E), [0, 1, 0]))}`]; }, lo: 'Under shoulder', hi: 'Further out' },
+      ],
+      handles: [{ at: 'hip', side: 1, ph: 0, k: ['low'] }, { at: 'hip', side: 0, ph: 0.5, k: ['top'] }, { at: 'elbow', side: 1, ph: 0.25, k: ['elbow'] }],
+      forces(f, out) {
+        // like the side plank with the top leg resting on the lower one; the hip only touches the floor, it does not rest
+        const [L, R] = f.joints, [re, rf] = twoSupports(f, R.E[0], R.A[0]);
+        solveArm(f, 1, [{ at: R.E, F: [0, re, 0], seg: 'upper' }], { girdle: true }, out);
+        solveLeg(f, 1, [{ at: R.A, F: [0, rf, 0], seg: 'shin' }, { at: L.K, F: mul(DOWN, (SEG.thigh + SEG.shin) * BW), seg: 'thigh' }], {}, out);
+        solveLeg(f, 0, [], { w: 0 }, out);
+        solveTrunk(trunkNeed(f, [{ at: R.E, F: [0, re, 0] }]), out);
+      },
+    },
     'Bird dog': {
       weight: 'Body weight', alt: true,
       params: [
@@ -452,6 +490,16 @@
       handles: [{ at: 'hand', side: 0, ph: 0.5, k: ['arm'] }, { at: 'hip', side: 0, ph: 0.5, k: ['step'] }],
       forces(f, out) { for (const j of [0, 1]) solveArm(f, j, [], { girdle: false }, out); },
     },
+    'Kneeling lean-back quad stretch': {
+      stretch: true,
+      params: [
+        { k: 'lean', label: 'Lean back', min: 0.05, max: 0.5, def: 0.3, show: m => { const u = m.f.dir('thorax', 0, [0, 1, 0]); return [leaning(Math.atan2(u[2], u[1]))]; }, lo: 'Little', hi: 'Far' },
+        { k: 'lift', label: 'Hips', min: 0, max: 1.4, def: 0, show: (m, v) => { const { H, K } = m.f.joints[1], up = v / m.b.hand; return [up < 0.125 ? 'Sitting on the heels' : `Lifted ${count(up, 'hand width')} off the heels`, `Thighs ${upDown(slope(K, H)).toLowerCase()}`]; }, lo: 'On the heels', hi: 'Lifted' },
+        { k: 'tuck', label: 'Lower back', min: -0.35, max: 0.35, def: 0, show: (m, v) => [Math.abs(deg(v)) < 3 ? 'Straight' : `${v > 0 ? 'Pelvis tucked' : 'Arched'} ${d180(Math.abs(v))}`], lo: 'Arched', hi: 'Tucked' },
+      ],
+      handles: [{ at: 'head', side: 0, ph: 0.5, k: ['lean'] }, { at: 'hip', side: 0, ph: 0.5, k: ['lift'] }],
+      forces(f, out) { for (const j of [0, 1]) solveLeg(f, j, [], {}, out); },
+    },
     'Couch stretch': {
       stretch: true, side: 1,
       params: [
@@ -469,7 +517,9 @@
   function analyse(name, v, frameAt) {
     const ex = EX[name], n = 8, phases = [];
     // a normal rep is the same up and down, so half a period is enough; alternating ones need all of it
-    for (let i = 0; i < n; i++) phases.push(ex.alt ? (i + 0.5) / n : 0.5 * i / (n - 1));
+    // a stretch is held at its end position
+    if (ex.stretch) phases.push(0.5);
+    else for (let i = 0; i < n; i++) phases.push(ex.alt ? (i + 0.5) / n : 0.5 * i / (n - 1));
     const T = [{}, {}], long = {}, joints = {};
     const collect = k => {
       let sum = {};   // several parts of one muscle: average weighted by strength, closed per phase
