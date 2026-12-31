@@ -1739,7 +1739,8 @@ function sidePlankPose(u) {
 // side plank hip lifts: forearm and feet stay planted; the hip drops to the floor and lifts above the straight line,
 // the trunk bends sideways with it
 function sideHipLiftPose(u) {
-  const r = rig.sides[1], len = r.lt + r.ls, ankle = V3(7.2, 0.5, 0), shoulderY = r.L1 * 0.98 + 0.4;
+  const r = rig.sides[1], len = r.lt + r.ls, ankle = V3(7.2, 0.5, 0), out = fp('elbow', 0);   // out: elbow further out than the shoulder
+  const shoulderY = Math.sqrt((r.L1 * 0.98) ** 2 - out * out) + 0.4;
   const at = h => {
     const g = Math.asin((h - ankle.y) / len);   // slope of the legs from the feet up to the hip
     const hipW = V3(ankle.x - Math.cos(g) * len, h, 0);
@@ -1747,13 +1748,13 @@ function sideHipLiftPose(u) {
     const p = solve1(x => chestW(rootFor(x), bend(x), r.S).y, shoulderY, -0.6, 1.2);   // the shoulder keeps its height
     return { root: rootFor(p), spine: bend(p), d: p - g };
   };
-  const { root, spine, d } = at(lerp(1.45, 3.5, u)), mid = at(2.4), Sr = chestW(mid.root, mid.spine, r.S);
+  const { root, spine, d } = at(lerp(fp('low', 1.45), fp('top', 3.5), u)), mid = at(2.4), Sr = chestW(mid.root, mid.spine, r.S);
   return {
     root, spine,
     arms: [
       armTo(toW(root, V3(1.7, 9.6, 0.4)), dirW(root, V3(0, 0, -1)), dirW(root, V3(-1, 0, 0)),
         { point: 'palm', fingers: dirW(root, V3(0, -1, 0.3)), curl: FLAT }),   // top hand rests on the hip
-      armTo(V3(Sr.x, 0.4, Sr.z + r.L2 * 0.98), V3(0, -1, 0), V3(0, -1, 0), { point: 'wrist', fingers: V3(0, 0, 1), curl: FLAT }),
+      armTo(V3(Sr.x - out, 0.4, Sr.z + r.L2 * 0.98), V3(-out * 0.5, -1, 0).normalize(), V3(0, -1, 0), { point: 'wrist', fingers: V3(0, 0, 1), curl: FLAT }),
     ],
     legs: [{ fk: { abd: d - 0.09 } }, { fk: { abd: -d - 0.09 } }],   // legs together, feet stacked
   };
@@ -1790,20 +1791,23 @@ function couchPose(u) {
 
 // kneeling lean-back: sitting on the heels, hands on the floor behind; the body leans further back and the elbows bend
 function kneelLeanBackPose(u) {
-  const hips = midHips(), hipW = V3(0, 2.3, 0), L = rig.sides[0], kneeY = 0.5;
-  const rootFor = a => rootAt(qAxis(AXIS_X, -a), hips, hipW);
+  const hips = midHips(), L = rig.sides[0], kneeY = 0.5, seat = 2.3;   // seat: hip height when sitting on the heels
+  const kneeZ = Math.sqrt(L.lt ** 2 - (seat - kneeY) ** 2);
+  // the knees stay where they are: hips that lift off the heels move forwards round them
+  const hipAt = y => V3(0, y, kneeZ - Math.sqrt(L.lt ** 2 - (y - kneeY) ** 2));
+  const rootFor = (a, y = seat) => rootAt(qAxis(AXIS_X, -a), hips, hipAt(y));
   const start = solve1(a => toW(rootFor(a), L.S).y, 0.95 * rig.reach + 0.3, 0.2, 1.4);   // arms just reach the floor
-  const root = rootFor(start + 0.3 * u), top = rootFor(start);
+  const tuck = fp('tuck', 0) * u;   // the pelvis turns under the ribs, the chest keeps its angle
+  const root = rootFor(start + fp('lean', 0.3) * u + tuck, seat + fp('lift', 0) * u), top = rootFor(start);
   return {
-    root, head: { flex: 0.2 },
+    root, spine: { flex: tuck }, head: { flex: 0.2 },
     arms: rig.sides.map(s => {
       const S = toW(top, s.S);   // the hands stay where they were put
       return armTo(V3(S.x + s.sg * 0.3, 0.32, S.z - 1.0), V3(s.sg * 0.4, 0, -1), V3(0, -1, 0), { point: 'palm', fingers: V3(s.sg * 0.3, 0, -1).normalize(), curl: FLAT });
     }),
     legs: rig.sides.map(s => {
       // knee on the floor in front, shin flat on the floor back under the hip, top of the foot down
-      const H = toW(root, s.H), z = H.z + Math.sqrt(s.lt ** 2 - (H.y - kneeY) ** 2);
-      return { to: V3(H.x, kneeY, z - s.ls), pole: V3(0, 0, 1), toe: V3(0, -0.1, -1).normalize(), down: V3(0, 1, 0) };
+      return { to: V3(toW(root, s.H).x, kneeY, kneeZ - s.ls), pole: V3(0, 0, 1), toe: V3(0, -0.1, -1).normalize(), down: V3(0, 1, 0) };
     }),
   };
 }
@@ -2221,7 +2225,12 @@ function lyingLegRaisePose(u) {
     const S = toW(root, s.S), side = Math.sign(S.z);
     return armTo(V3(S.x + 0.98 * rig.reach, 0.3, S.z * 1.12), V3(0, 1, side * 0.3), V3(0, -1, 0), { point: 'palm', fingers: V3(1, 0, 0), curl: FLAT });
   });
-  return { root, arms, legs: rig.sides.map(() => ({ fk: { flex: lerp(0, 1.5, u), abd: -0.02, knee: 0.04, ankle: 0.3 } })) };
+  return { root, arms, legs: rig.sides.map(s => {
+    // bent knees cannot go as low: the thigh stops where the foot is just above the floor
+    const k = fp('knee', 0.04), y0 = toW(root, s.H).y - 0.6;
+    const floor = solve1(t => y0 + s.lt * Math.sin(t) - s.ls * Math.sin(k - t), 0.15, -0.5, 1.5);
+    return { fk: { flex: lerp(Math.max(floor, fp('low', 0)), fp('top', 1.5), u), abd: -0.02, knee: k, ankle: 0.3 } };
+  }) };
 }
 
 // curl-up with the arms reaching between the bent legs: feet flat, head and shoulder blades lift, lower back stays down
