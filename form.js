@@ -70,8 +70,9 @@
     { id: 'hamstrings', f: 4105, hf: () => -0.065, kf: k => 0.024 + 0.022 * Math.sin(k), l: (h, k) => 1.08 + (0.065 * h - 0.04 * k) / 0.13 },
     { id: 'hamstrings', f: 557, kf: k => 0.02 + 0.02 * Math.sin(k) },  // short head of biceps femoris
     { id: 'quads_rf', f: 2192, hf: () => 0.045, kf: () => -0.045, l: (h, k) => 1 + (0.042 * k - 0.045 * h) / 0.1 },
-    { id: 'quads_vl', f: 5149, kf: () => -0.045 },
-    { id: 'quads_vm', f: 2748, kf: () => -0.045 },
+    // only shown, not used for the strength: long = length from the knee bend
+    { id: 'quads_vl', f: 5149, kf: () => -0.045, long: k => 0.75 + 0.42 * k },
+    { id: 'quads_vm', f: 2748, kf: () => -0.045, long: k => 0.75 + 0.42 * k },
     { id: 'sartorius', f: 249, hf: () => 0.05, ha: () => 0.015, kf: () => 0.02 },
     { id: 'calves', f: 4691, kf: () => 0.02, l: (h, k, p) => 1 - (0.02 * k + 0.045 * p) / 0.075 },
   ];
@@ -187,7 +188,7 @@
     const flexAx = cross(dn, f.dir('pelvis', j, [0, 0, 1])), abdAx = cross(dn, f.dir('pelvis', j, [1, 0, 0]));
     const kneeAx = cross(f.dir('thigh', j, [0, -1, 0]), f.dir('thigh', j, [0, 0, -1]));
     const hip = o.hip !== false, need = [-dot(Mk, kneeAx), ...(hip ? [-dot(Mh, flexAx), -dot(Mh, abdAx)] : [])];
-    const fl = LEG.map(m => { const l = m.l ? Math.max(0.2, m.l(h, k, p)) : 1; if (m.l) out.long(j, m.id, l, m.f); return byLength(l); });
+    const fl = LEG.map(m => { const l = m.l ? Math.max(0.2, m.l(h, k, p)) : 1; if (m.l || m.long) out.long(j, m.id, m.l ? l : m.long(k), m.f); return byLength(l); });
     const cols = LEG.map((m, i) => {
       const F = m.f * fl[i], c = [m.kf ? m.kf(k) * F : 0];
       if (hip) c.push(m.hf ? m.hf(h) * F : 0, m.ha ? m.ha(h) * F : 0);
@@ -407,7 +408,7 @@
     'Lying leg raise': {
       weight: 'Body weight',
       params: [
-        { k: 'low', label: 'Lowest point', min: 0, max: 1.1, def: 0, ph: 0, show: m => { const { H, K, A } = m.f.joints[1], up = (A[1] - m.b.heel) / m.b.hand; return [up < 0.375 ? 'Heels just above the floor' : `Heels ${count(up, 'hand width')} up`, `Thighs ${upDown(slope(H, K)).toLowerCase()}`]; }, lo: 'Near the floor', hi: 'Stops high' },
+        { k: 'low', label: 'Lowest point', min: 0, max: 1.1, def: 0, ph: 0, show: m => { const { H, K, A } = m.f.joints[1], up = (A[1] - m.b.heel) / m.b.hand; return [up < 0.6 ? 'Heels just above the floor' : `Heels ${count(up, 'hand width')} up`, `Thighs ${upDown(slope(H, K)).toLowerCase()}`]; }, lo: 'Near the floor', hi: 'Stops high' },
         { k: 'knee', label: 'Knee bend', min: 0.04, max: 1.5, def: 0.04, ph: 0, show: m => [bent(kneeBend(m.f, 1))], lo: 'Straight', hi: 'Bent' },
         { k: 'top', label: 'Highest point', min: 1.2, max: 1.8, def: 1.5, ph: 0.5, show: m => { const { H, K } = m.f.joints[1], a = Math.atan2(H[0] - K[0], K[1] - H[1]); return [Math.abs(deg(a)) < 6 ? 'Thighs straight up' : `Thighs ${d180(Math.abs(a))} ${a > 0 ? 'past' : 'before'} straight up`]; }, lo: 'Stops early', hi: 'Past vertical' },
       ],
@@ -516,7 +517,9 @@
   function analyse(name, v, frameAt) {
     const ex = EX[name], n = 8, phases = [];
     // a normal rep is the same up and down, so half a period is enough; alternating ones need all of it
-    for (let i = 0; i < n; i++) phases.push(ex.alt ? (i + 0.5) / n : 0.5 * i / (n - 1));
+    // a stretch is held at its end position
+    if (ex.stretch) phases.push(0.5);
+    else for (let i = 0; i < n; i++) phases.push(ex.alt ? (i + 0.5) / n : 0.5 * i / (n - 1));
     const T = [{}, {}], long = {}, joints = {};
     const collect = k => {
       let sum = {};   // several parts of one muscle: average weighted by strength, closed per phase

@@ -2,6 +2,7 @@
 # where the pose wants them, and the direction of change agrees with what studies found.
 # usage: python tools/form_check.py [1/2 | 2/2] [-v]      (1/2 = numbers and smoothness, 2/2 = texts and studies, run both
 # at the same time to save time. -v also prints the tables, -v pulldown row = only these exercises)
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ MECHANICS = [
     ('Side plank hip lifts (side crunch)', {'elbow': 1.6}, 'Shoulder', 1),
     ('Kneeling lean-back quad stretch', {'lean': 0.5}, 'quads_rf', 1), ('Kneeling lean-back quad stretch', {'lift': 1.4}, 'hip_flexors', 1),
     ('Kneeling lean-back quad stretch', {'tuck': 0.35}, 'hip_flexors', 1), ('Kneeling lean-back quad stretch', {'tuck': -0.35}, 'hip_flexors', -1),
+    ('Kneeling lean-back quad stretch', {'lift': 1.4}, 'quads_vl', -1),
 ]
 
 # biggest joint movement between neighbouring slider values (1/24 of the range), with the other sliders at standard,
@@ -124,11 +126,13 @@ with sync_playwright() as p:
     # hands (and the hip lift's feet) that stand on the floor do not slide, whatever the sliders say
     for name, js, keys in (('Lying leg raise', (0, 1), 'W'), ('Side plank hip lifts (side crunch)', (1,), 'WA'), ('Kneeling lean-back quad stretch', (0, 1), 'WKA')) if two else ():
         ps = next(s['params'] for s in page.evaluate('mmTest.formSpecs()') if s['name'] == name)
-        for v in [{}] + [{q['k']: q[e]} for q in ps for e in ('min', 'max')] + [{q['k']: q[e] for q in ps} for e in ('min', 'max')]:
+        # every combination of lowest, standard and highest
+        for c in itertools.product(('min', 'def', 'max'), repeat=len(ps)):
+            v = {q['k']: q[e] for q, e in zip(ps, c)}
             fr = [page.evaluate('([n, v, h]) => mmTest.formJoints(n, v, h)', [name, v, h / 8]) for h in range(5)]
             top = max(sum((r[j][k][i] - fr[0][j][k][i]) ** 2 for i in range(3)) ** 0.5 for r in fr for j in js for k in keys)
             low = min(r[j][k][1] for r in fr for j in (0, 1) for k in 'EWHKA')
-            if top > 0.45 or low < 0.1: bad += 1; print(f'FAIL {name} {v}: slides {top:.2f}, lowest joint {low:.2f}')
+            if top > 0.45 or low < 0.2: bad += 1; print(f'FAIL {name} {v}: slides {top:.2f}, lowest joint {low:.2f}')
     print('page errors:', errors, '| problems:', bad + len(errors))
     browser.close()
     sys.exit(1 if bad or errors else 0)

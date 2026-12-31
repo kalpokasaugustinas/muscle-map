@@ -1798,7 +1798,14 @@ function kneelLeanBackPose(u) {
   const rootFor = (a, y = seat) => rootAt(qAxis(AXIS_X, -a), hips, hipAt(y));
   const start = solve1(a => toW(rootFor(a), L.S).y, 0.95 * rig.reach + 0.3, 0.2, 1.4);   // arms just reach the floor
   const tuck = fp('tuck', 0) * u;   // the pelvis turns under the ribs, the chest keeps its angle
-  const root = rootFor(start + fp('lean', 0.3) * u + tuck, seat + fp('lift', 0) * u), top = rootFor(start);
+  const hipY = seat + fp('lift', 0) * u, top = rootFor(start), spot = V3(0, 0.32, toW(top, L.S).z - 1.0);   // spot: where the hands stand
+  // the hands stay down: at least enough lean for the arms to reach the floor, at most until the elbows get near it
+  const chest = a => { const S = chestW(rootFor(a + tuck, hipY), { flex: tuck }, L.S); S.x = 0; return S; };
+  const far = a => chest(a).distanceTo(spot), reach = toW(top, L.S).setX(0).distanceTo(spot) + 1e-3, low = 3.0;
+  let lean = start + fp('lean', 0.3) * u;
+  if (far(lean) > reach) lean = solve1(far, reach, lean, 2);
+  if (chest(lean).y < low) lean = solve1(a => chest(a).y, low, 0, lean);
+  const root = rootFor(lean + tuck, hipY);
   return {
     root, spine: { flex: tuck }, head: { flex: 0.2 },
     arms: rig.sides.map(s => {
