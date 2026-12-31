@@ -298,6 +298,18 @@
   .fdot.left span { left: auto; right: 22px; }
   #form, #dots, .toolbar, .legend { user-select: none; -webkit-user-select: none; }
 
+  /* adjust form on narrower screens: the side panes make room for the model, its dots and the card */
+  @media (min-width: 821px) and (max-width: 1500px) {
+    body.form-open { grid-template-columns: 1fr 380px; }
+    body.form-open #schedule { display: none; }
+    body.form-open #viewer, body.form-open #form { grid-column: 1; }
+    body.form-open #panel { grid-column: 2; }
+  }
+  @media (min-width: 821px) and (max-width: 1100px) {
+    body.form-open, body.form-open.sched-closed { grid-template-columns: 1fr; }
+    body.form-open #panel { display: none; }
+  }
+
   /* ---------- phone layout: model on top, panel below ---------- */
   @media (max-width: 820px) {
     /* stacked page: model, then schedule, then exercises */
@@ -626,6 +638,7 @@ loader.parse(base64ToBuffer(window.BODY_GLB), '', gltf => {
   if (missing.length) console.warn('no mesh for:', missing.join(', '));
 
   loaded = true;
+  if (form.later) setFormOpen(true);   // "adjust form" was pressed while loading
   document.getElementById('loading').remove();
   refresh();
   requestThumbs();
@@ -1483,12 +1496,17 @@ function benchPose(u, ph, gripX = 2.75) {
 function armInLine(root, s, hand, palm, fingers, side, axis, off = 0) {
   const g = s.G0.clone().sub(s.W), S = toW(root, s.S), f = perpTo(fingers, palm);
   const W = hand.clone().addScaledVector(f, -g.dot(s.h0)).addScaledVector(palm, -g.dot(s.palmH));
-  const ax = W.clone().sub(S).normalize(), p0 = perpTo(side, ax), p1 = ax.clone().cross(p0);
+  // bar presses and pulldowns start from the ideal elbow (one forearm behind the hand, a little towards `side`) and
+  // search only near it: over the whole circle there are two solutions, and the elbow would flip between them while a
+  // slider moves. rows (axis y) have the hand near the belly, where `side` itself is the steady starting direction
+  const row = axis === 'y', ideal = hand.clone().addScaledVector(f, -s.L2 - 1).addScaledVector(side.clone().normalize(), 1.6);
+  ideal[axis] = hand[axis] + off;
+  const ax = W.clone().sub(S).normalize(), p0 = perpTo(row ? side : ideal.sub(S), ax), p1 = ax.clone().cross(p0);
   const pole = a => p0.clone().multiplyScalar(Math.cos(a)).addScaledVector(p1, Math.sin(a));
-  const near = ik2(S, W, s.L1, s.L2, p0).mid;
-  const cost = a => { const E = ik2(S, W, s.L1, s.L2, pole(a)).mid; return (E[axis] - hand[axis] - off) ** 2 + 0.15 * E.distanceToSquared(near); };
-  let best = 0, d = 0.2;
-  for (let a = -1.6; a <= 1.6; a += d) if (cost(a) < cost(best)) best = a;
+  const near = ik2(S, W, s.L1, s.L2, p0).mid, far = row ? 1.6 : 0.7, w = row ? 0.15 : 0.3;
+  const cost = a => { const E = ik2(S, W, s.L1, s.L2, pole(a)).mid; return (E[axis] - hand[axis] - off) ** 2 + w * E.distanceToSquared(near); };
+  let best = 0, d = 0.1;
+  for (let a = -far; a <= far + 0.01; a += d) if (cost(a) < cost(best)) best = a;
   for (let it = 0; it < 12; it++) { d /= 2; for (const a of [best - d, best + d]) if (cost(a) < cost(best)) best = a; }
   return armTo(hand, pole(best), palm, { fingers: f });
 }
@@ -1563,7 +1581,7 @@ function pulldownPose(u) {
     // elbows drive down under the hands, so the forearms point up at the bar at the bottom
     arms: rig.sides.map(s => {
       const hand = V3(s.sg * fp('grip', 3.2), bar.y, bar.z), under = fp('palm', 0);
-      return armInLine(root, s, hand, V3(0, 0, under ? -1 : 1), V3(0, 1, 0), V3(s.sg * (under ? 0.4 : 0.8), -0.8, 0), 'z', -0.5);
+      return armInLine(root, s, hand, V3(0, 0, under ? -1 : 1), V3(0, 1, 0), V3(s.sg * (under ? 0.4 : lerp(0.1, 0.8, sstep(1.2, 3.2, fp('grip', 3.2)))), -0.8, 0), 'z', -0.5);
     }),
     legs: rig.sides.map(s => footFlat(V3(s.sg * 1.1, s.A.y, 4.6), V3(0, 1, 0.3))),
   };
@@ -1596,7 +1614,7 @@ function facePullPose(u) {
       const S = toW(root, s.S);
       // start: arms reaching forwards and slightly up to the rope; end: hands beside the face, rope pulled apart
       const from = S.clone().add(V3(-s.sg * 0.9, 0.6 + 0.45 * (fp('pulley', 16.3) - 16.3), rig.gripReach * 0.9));
-      const to = S.clone().add(V3(s.sg * (fp('apart', 2.1) - s.sg * s.S.x), fp('end', 1.2), 1.3));
+      const to = S.clone().add(V3(s.sg * (fp('apart', 2.1) - s.sg * s.S.x), fp('end', 1.2), 1.3 + 2.2 * (2.1 - Math.min(2.1, fp('apart', 2.1)))));   // hands close together stop further in front: the arms cannot fold more
       return armTo(vlerp(from, to, u), V3(s.sg, fp('elbow', -0.2), -0.35).normalize(), V3(-s.sg, 0, 0));
     }),
     legs: [STAND, STAND],
@@ -1696,7 +1714,7 @@ function doorwayPose(u) {
   const root = rootAt(q, hips, V3(0, lerp(8.85, 8.6, u), lerp(-0.6, fp('step', 0.8), u)));
   return {
     root,
-    arms: rig.sides.map(s => armTo(V3(s.sg * 4.75, fp('arm', 17.3), -0.3), V3(s.sg, -0.5, 0), V3(0, 0, 1),
+    arms: rig.sides.map(s => armTo(V3(s.sg * 4.75, fp('arm', 17.3), -0.3), V3(s.sg * 0.3, -1, 0), V3(0, 0, 1),
       { point: 'palm', fingers: V3(0, 1, 0), curl: FLAT })),
     legs: [footFlat(V3(0.9, rig.sides[0].A.y, 1.4)), footFlat(V3(-0.9, rig.sides[1].A.y, -1.6))],
   };
@@ -3428,7 +3446,7 @@ function refresh() {
   tendons.forEach(t => { t.userData.ghost = tendonGhost; });
 
   document.getElementById('legend').style.display = ex ? 'block' : 'none';
-  document.getElementById('legend').innerHTML = (lab ? FORM_LEGEND[form.mode] : [['#ff3b2b', 'Primary'], ['#ef8f5f', 'Secondary']])
+  document.getElementById('legend').innerHTML = (lab && !formSpec().stretch ? FORM_LEGEND[form.mode] : [['#ff3b2b', 'Primary'], ['#ef8f5f', 'Secondary']])
     .map(([c, t]) => `<div><span style="background:${c}"></span>${t}</div>`).join('');
   const heatLegend = document.getElementById('heat-legend');
   heatLegend.style.display = heat ? 'block' : 'none';
@@ -3675,11 +3693,19 @@ const arr = v => [v.x, v.y, v.z];
 function setFormOpen(on) {
   const spec = formSpec();
   on = on && !!spec;
+  if (on && !loaded) { form.later = true; return; }   // the model is still loading: opens when it is there
+  const zoom = () => new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).radius;
+  const def = motionOf(state.exercise), fitted = form.on && def && Math.abs(zoom() - viewDist(def.view)) < 0.5;
   form.on = on; form.hold = null; form.paused = false; form.compare = false; form.res = form.std = null;
   document.body.classList.toggle('form-open', on);
   formEl.hidden = !on; dotsEl.innerHTML = ''; dots = [];
   resize();
-  if (motionOf(state.exercise)) camDist = viewDist(motionOf(state.exercise).view), camGoal ??= motion && motion.def ? new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta : null;
+  // make room for the card: only the distance changes, the user's own angle and pan stay
+  if (def && motion && motion.def === def) {
+    const want = viewDist(def.view);
+    if (camGoal !== null) camDist = want;   // still easing to the exercise view
+    else if (on ? zoom() < want : fitted) camera.position.sub(controls.target).setLength(want).add(controls.target);
+  }
   if (on) {
     if (!rig) rig = buildRig();
     form.vals[state.exercise.name] ||= Object.fromEntries(spec.params.map(p => [p.k, p.def]));
@@ -3729,7 +3755,13 @@ function elbowAngle(v) {
   const f = formFrame(), { S, E } = f.joints[h.side], a = V3(...E).sub(V3(...S)).normalize();
   return Math.round(a.angleTo(V3(...f.dir('thorax', h.side, [0, -1, 0]))) * 180 / Math.PI);
 }
-const paramText = p => p.options ? p.options[formVals()[p.k]] : p.angle ? `${elbowAngle(formVals())}° from the body` : p.show(formVals()[p.k]);
+// height of the foot above the floor (the pose may stop it higher than the slider asks)
+function footHeight(v) {
+  const h = formSpec().handles.find(x => x.at === 'foot');
+  poseForm(v, h.ph);
+  return Math.max(0, Math.round((formFrame().joints[h.side].A[1] - 0.6) * 10));
+}
+const paramText = p => p.floor ? `Foot ${footHeight(formVals())} cm off the floor` : p.options ? p.options[formVals()[p.k]] : p.angle ? `${elbowAngle(formVals())}° from the body` : p.show(formVals()[p.k]);
 const formChanged = () => formSpec().params.some(p => Math.abs(formVals()[p.k] - p.def) > 1e-3);
 
 function renderForm() {
@@ -3768,7 +3800,7 @@ function renderFormResults() {
     const ids = [...ex.p, ...ex.s].filter(id => res.long[id]);
     html += '<h4>Stretch (muscle length vs standard form)</h4>' + ids.map(id => row(MUSCLES[id].name, res.long[id] / 1.6, std.long[id] / 1.6, chg(pct(res.long[id], std.long[id])))).join('');
   } else {
-    const top = formTop(), ids = formIds();
+    const ids = formIds(), top = Math.max(formTop(), ...ids.map(id => form.res.load[id] || 0));   // room for an increase of the hardest one
     html += `<div class="top" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><b>Muscle load</b>
       <span class="seg"><button data-mode="load" class="${form.mode === 'load' ? 'on' : ''}">Load</button><button data-mode="change" class="${form.mode === 'change' ? 'on' : ''}">Change</button></span></div>
       <div class="note">Bar = your form, white line = standard form.</div>`;
@@ -3964,6 +3996,13 @@ Object.assign(window.mmTest, {
     return { std: analyseForm(base), res: analyseForm({ ...base, ...v }) };
   },
   formSpecs: () => Object.entries(FORM.EX).map(([name, x]) => ({ name, params: x.params.map(p => ({ k: p.k, min: p.min ?? 0, max: p.max ?? p.options.length - 1, def: p.def })) })),
+  camAngle: () => new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta,
+  // joints at a moment of the rep, for checking that the pose changes smoothly
+  formJoints(name, v, ph) {
+    if (!form.on || state.exercise !== exByName[name]) { state.exercise = exByName[name]; state.muscle = null; setFormOpen(true); }
+    poseForm({ ...Object.fromEntries(formSpec().params.map(p => [p.k, p.def])), ...v }, ph);
+    return formFrame().joints;
+  },
   holdDot(i) { camGoal = null; holdAt(dots[i].h.ph); releaseHold(20000); },
   // values of a dot and the screen direction it moves in most when its first value changes
   dotInfo(i) {

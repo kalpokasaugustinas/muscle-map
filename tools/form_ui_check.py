@@ -60,6 +60,35 @@ with sync_playwright() as p:
     if page.locator('#form').is_visible() or page.locator('.fdot').count(): bad.append('panel does not close')
     keys = lambda s: {k: v for k, v in __import__('json').loads(s).items() if 'ui' not in k}
     if keys(before) != keys(page.evaluate('JSON.stringify(localStorage)')): bad.append('schedule changed')
+    # the user's own camera angle stays when the panel opens and closes, and clearing goes back to the front view
+    side = 'mmTest.camAngle()'
+    page.evaluate("mmTest.form('Seated cable row', {})"); page.click('[data-f=close]'); page.wait_for_timeout(2500)
+    page.click('[data-view=back]'); page.wait_for_timeout(2500); a = page.evaluate(side)
+    page.click('#form-open'); page.wait_for_timeout(1200); page.click('[data-f=close]'); page.wait_for_timeout(1200)
+    if abs(page.evaluate(side) - a) > 0.05: bad.append('opening the panel turns the camera')
+    page.click('#form-open'); page.wait_for_timeout(300); page.click('#focus .close'); page.wait_for_timeout(2500)
+    if abs(page.evaluate(side)) > 0.05: bad.append('clearing the exercise does not go back to the front view')
+    page.evaluate("mmTest.form('Couch stretch', {})")
+    if 'Primary' not in page.locator('#legend').inner_text(): bad.append('stretch: wrong colour legend')
+    page.close()
+    # button pressed while the model is still loading: opens once it is there. then narrower windows: dots stay free
+    page = b.new_page(viewport={'width': 1024, 'height': 768}); page.on('pageerror', lambda e: bad.append('page error: ' + str(e)))
+    page.goto((root / 'index.html').as_uri() + '#ex=Lat pulldown', wait_until='domcontentloaded', timeout=60000)
+    early = page.evaluate('''() => { const l = !!document.getElementById('loading'), b = document.getElementById('form-open'); if (b && l) b.click(); return !!b && l; }''')
+    page.wait_for_function('window.mmTest && !document.getElementById("loading")', timeout=60000)
+    if not early: page.click('#form-open')
+    print('ui pressed while loading:', early)
+    page.wait_for_timeout(2500)
+    if not page.locator('#form-res .fr-row').count(): bad.append('pressed while loading: panel is empty')
+    for w in (1024, 1101, 1501, 821)[part - 1::parts]:
+        page.set_viewport_size({'width': w, 'height': 768}); page.wait_for_timeout(300)
+        page.evaluate("mmTest.form('Lat pulldown', {})"); page.wait_for_timeout(1800)
+        for i in range(page.locator('.fdot').count()):
+            if not page.evaluate('''i => { const e = document.querySelectorAll('.fdot')[i], r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }''', i):
+                bad.append(f'{w} px wide: dot {i} is covered')
+        if page.evaluate('''() => [...document.querySelectorAll('.toolbar button')].some(e => { const r = e.getBoundingClientRect(); return r.width > 0 && !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })'''):
+            bad.append(f'{w} px wide: the card covers toolbar buttons')
+        if out: page.screenshot(path=str(out / f'w{w}.png'))
     page.close()
     # phone: model on top, sliders below, no sideways scrolling
     ctx = b.new_context(viewport={'width': 412, 'height': 915}, has_touch=True, is_mobile=True, device_scale_factor=2)

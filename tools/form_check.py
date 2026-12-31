@@ -23,6 +23,22 @@ STUDIES = [
     ('Glute bridge', {'feet': 4.0}, 'glute_max', 1, 'feet closer: more glutes (simulation study; about the same in emg, lehecka 2017)'),
 ]
 
+# biggest joint movement between neighbouring slider values (1/24 of the range), with the other sliders at standard,
+# lowest and highest: an arm that flips to another solution shows up as a jump
+SMOOTH = '''() => { const out = [], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const s of mmTest.formSpecs()) for (const q of s.params) for (const e of ['def', 'min', 'max']) {
+    if (q.min === 0 && q.max === 1 && q.k === 'palm') continue;
+    const base = Object.fromEntries(s.params.map(p => [p.k, p[e]])); let top = 0, at = '', prev = null;
+    for (let i = 0; i <= 24; i++) {
+      const v = { ...base, [q.k]: q.min + (q.max - q.min) * i / 24 }, row = [];
+      for (let k = 0; k <= 16; k++) row.push(mmTest.formJoints(s.name, v, k / 32));
+      if (prev) row.forEach((r, k) => { for (const j of [0, 1]) for (const n of ['E', 'G', 'K', 'A']) {
+        const x = d(r[j][n], prev[k][j][n]); if (x > top) { top = x; at = `${n}${j} at ${v[q.k].toFixed(2)}, phase ${k / 32}`; } } });
+      prev = row;
+    }
+    out.push([s.name, `${q.k} (others ${e})`, top, at]);
+  } return out; }'''
+
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'])
     page = browser.new_page(viewport={'width': 1300, 'height': 820})
@@ -52,6 +68,8 @@ with sync_playwright() as p:
                     l = {k: round((x['res']['long'][k] / a - 1) * 100) for k, a in x['std']['long'].items()}
                     print(f"   {q['k']} {e}: ", {k: a for k, a in d.items() if abs(a) > 4}, 'length', {k: a for k, a in l.items() if abs(a) > 5},
                           'joints', {k: round((x['res']['joints'][k] / max(a, 1) - 1) * 100) for k, a in x['std']['joints'].items()})
+    for name, what, top, at in page.evaluate(SMOOTH):
+        if top > 1.2: bad += 1; print(f'BAD jump {top * 10:.0f} cm', name, what, at)
     for name, v, m, want, why in STUDIES:
         x = page.evaluate('([n, v]) => mmTest.form(n, v)', [name, v])
         a, b = x['std']['load'].get(m, 0), x['res']['load'].get(m, 0)

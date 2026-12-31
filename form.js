@@ -249,7 +249,7 @@
       weight: '40 kg bar', view: 1,
       params: [
         { k: 'grip', label: 'Grip width', min: 1.8, max: 3.9, def: 2.75, show: v => cm(2 * v), lo: 'Narrow', hi: 'Wide' },
-        { k: 'flare', label: 'Elbows', min: 0.6, max: 1.42, def: 1.212, angle: 'elbow', lo: 'Tucked, bar lower', hi: 'Flared, bar higher' },
+        { k: 'flare', label: 'Elbows', min: 0.8, max: 1.42, def: 1.212, angle: 'elbow', lo: 'Tucked, bar lower', hi: 'Flared, bar higher' },
         { k: 'bench', label: 'Bench angle', min: 0.17, max: 1.05, def: 0.6, show: deg, lo: 'Flat', hi: 'Upright', gear: true },
       ],
       handles: [{ at: 'hand', side: 1, ph: 0.5, k: ['grip'] }, { at: 'elbow', side: 1, ph: 0.5, k: ['flare'] }, { at: 'head', side: 0, ph: 0.25, k: ['bench'] }],
@@ -260,7 +260,7 @@
     'Lat pulldown': {
       weight: '45 kg',
       params: [
-        { k: 'grip', label: 'Grip width', min: 1.2, max: 4.6, def: 3.2, show: v => cm(2 * v), lo: 'Narrow', hi: 'Wide' },
+        { k: 'grip', label: 'Grip width', min: 2.0, max: 4.6, def: 3.2, show: v => cm(2 * v), lo: 'Narrow', hi: 'Wide' },
         { k: 'depth', label: 'Pull depth', min: 0, max: 3, def: 0, show: v => v < 0.05 ? 'Full (upper chest)' : `Stops ${cm(v)} higher`, lo: 'Full', hi: 'Short' },
         { k: 'lean', label: 'Lean back', min: -0.05, max: 0.6, def: 0.12, show: v => deg(v + 0.12), lo: 'Upright', hi: 'Leaning back' },
         { k: 'palm', label: 'Palms', options: ['Facing away', 'Facing you'], def: 0 },
@@ -275,9 +275,9 @@
     'Seated cable row': {
       weight: '45 kg',
       params: [
-{ k: 'pull', label: 'Elbows', min: -0.4, max: 2.6, def: 0, angle: 'elbow', lo: 'Close, pull to belly', hi: 'Out, pull to chest' },
+        { k: 'pull', label: 'Elbows', min: -0.4, max: 2.2, def: 0, angle: 'elbow', lo: 'Close, pull to belly', hi: 'Out, pull to chest' },
         { k: 'grip', label: 'Grip width', min: 0.3, max: 3.2, def: 0.3, show: v => cm(2 * v), lo: 'V-handle', hi: 'Wide bar', gear: true },
-        { k: 'sway', label: 'Body swing', min: 0, max: 0.5, def: 0.25, show: v => `${Math.round((v + 0.08) * 57.3)}°`, lo: 'Still', hi: 'Big swing' },
+        { k: 'sway', label: 'Body swing', min: 0, max: 0.5, def: 0.25, show: v => deg(v + 0.08 + 0.6 * Math.max(0, v - 0.25)), lo: 'Still', hi: 'Big swing' },
       ],
       handles: [{ at: 'hand', side: 0, ph: 0.5, k: ['grip', 'pull'] }, { at: 'elbow', side: 0, ph: 0.5, k: ['pull'] }, { at: 'head', side: 0, ph: 0.02, k: ['sway'] }],
       forces(f, out) {
@@ -346,7 +346,7 @@
     'Dead bug': {
       weight: 'Body weight', alt: true,
       params: [
-        { k: 'leg', label: 'Leg reach', min: 0.12, max: 1.3, def: 0.25, show: v => `${Math.round(Math.sin(v) * 85)} cm off the floor`, lo: 'Low', hi: 'High' },
+        { k: 'leg', label: 'Leg reach', min: 0.12, max: 1.3, def: 0.25, floor: true, lo: 'Low', hi: 'High' },
         { k: 'knee', label: 'Knee at the reach', min: 0.05, max: 1.57, def: 0.1, show: v => v < 0.25 ? 'Straight' : `${deg(v)} bent`, lo: 'Straight', hi: 'Bent' },
         { k: 'arm', label: 'Arm reach', min: 0, max: 1.5, def: 1.35, show: deg, lo: 'Arms stay up', hi: 'Overhead' },
       ],
